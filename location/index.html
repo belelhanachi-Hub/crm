@@ -1284,7 +1284,16 @@ function ecranBail(d){
   ETAT.sauver = function(){ d.modifie = new Date().toISOString(); return ecrireDoc(d); };
   ETAT.rendu = function(){ var y = window.scrollY; ecranBail(d); window.scrollTo(0, y); };
   ETAT.controle = controleBail; ETAT.pdf = pdfBail; ETAT.resume = resumeBail; ETAT.texteMail = texteMailBail;
-  ETAT.apres = function(k){ if(/^(loyer|charges|dateEffet|duree|gratuite|prorata|depot|jourPaiement|assurance|dateRevision|irl|locataires)/.test(k)) majCalculsBail(); };
+  // Date du jour de la saisie : tant que le bail n'est pas signé et que la date n'a pas été changée à la main
+  var auj = aujourdhui(), majDate = false;
+  if(!d.verrou && d.dateEffetAuto !== false && d.dateEffet !== auj){ d.dateEffet = auj; majDate = true; }
+  if(!d.verrou && d.dateSignatureAuto !== false && d.dateSignature !== auj){ d.dateSignature = auj; majDate = true; }
+  if(majDate) planifierSauvegarde();
+  ETAT.apres = function(k){
+    if(k === "dateEffet") d.dateEffetAuto = false;
+    if(k === "dateSignature") d.dateSignatureAuto = false;
+    if(/^(loyer|charges|dateEffet|duree|gratuite|prorata|depot|jourPaiement|assurance|dateRevision|irl|locataires)/.test(k)) majCalculsBail();
+  };
   var b = "bien.", nbLoc = d.locataires.length;
   $("main").innerHTML =
     '<div class="p-tete"><div><p class="kick">Bail de location meublée</p><h1 class="p-titre">' + esc(nomsLocataires(d)) + '</h1>' +
@@ -1354,7 +1363,8 @@ function majCalculsBail(){
   var d = ETAT.doc, r = calculBail(d);
   if(!$("calc-duree")) return;
   $("calc-duree").innerHTML = "Du <b>" + dateFr(d.dateEffet) + "</b> au <b>" + dateFr(r.fin) + "</b>" +
-    (d.duree === "9 mois" ? ", sans reconduction." : ", puis reconduit tacitement par périodes d'un an.");
+    (d.duree === "9 mois" ? ", sans reconduction." : ", puis reconduit tacitement par périodes d'un an.") +
+    (d.dateEffetAuto !== false && !d.verrou ? '<br><span class="muet">Date d\'effet : date du jour de la saisie (modifiable).</span>' : "");
   var t = "Échéance mensuelle complète : <b>" + euros(r.mensuel) + "</b> (loyer " + euros(r.loyer) + " + charges " + euros(r.charges) + (r.assurance ? " + assurance " + euros(r.assurance) : "") + ").";
   if(r.debutPartiel || r.offerts){
     t += "<br>Premier mois, du " + dateFr(d.dateEffet) + " au " + dateFr(r.finPremierMois) + " : " + r.joursPremierMois + " jour(s)" +
@@ -1622,7 +1632,7 @@ async function nouvelEdl(depuisId){
     var s = copie(src);
     s.id = uid("edl"); s.sens = "sortie"; s.lieDe = src.id; s.cree = maintenant; s.modifie = maintenant;
     s.dateEdlEntree = src.date; s.date = aujourdhui(); s.heure = heureMaintenant(); s.dateCles = aujourdhui();
-    s.signatures = {}; s.verrou = false; s.empreinte = ""; s.photos = {};
+    s.signatures = {}; s.verrou = false; s.empreinte = ""; s.photos = {}; s.dateAuto = true; s.dateClesAuto = true;
     s.compteurs.forEach(function(c){ c.indexS = ""; c.obsE = c.obs; c.obs = ""; c.photos = []; });
     s.cles.forEach(function(c){ c.nbS = ""; c.obsE = c.obs; c.obs = ""; });
     s.pieces.forEach(function(p){ p.photos = []; p.elements.forEach(function(e){ e.etatS = ""; e.obsE = e.obs; e.obs = ""; e.photos = []; }); });
@@ -1636,7 +1646,6 @@ async function nouvelEdl(depuisId){
   if(src && src.type === "bail"){
     d.bailId = src.id; d.bien = copie(src.bien); d.bailleur = copie(src.bailleur); d.locataires = copie(src.locataires);
     d.depot = String(calculBail(src).depot); d.lieu = src.lieuSignature; d.dateBail = src.dateEffet;
-    if(src.dateEffet > aujourdhui()){ d.date = src.dateEffet; d.dateCles = src.dateEffet; }
   } else {
     d.bien = REGLAGES.biens[0] ? copie(REGLAGES.biens[0]) : bienVide();
     d.depot = String(arrondi(nb(d.bien.loyer) * nb(d.bien.depotMois))); d.lieu = d.bien.lieuSignature || d.bien.ville;
@@ -1656,7 +1665,16 @@ function ecranEdl(d){
   ETAT.sauver = function(){ d.modifie = new Date().toISOString(); return ecrireDoc(d); };
   ETAT.rendu = function(){ var y = window.scrollY; ecranEdl(d); window.scrollTo(0, y); };
   ETAT.controle = controleEdl; ETAT.pdf = pdfEdl; ETAT.resume = resumeEdl; ETAT.texteMail = texteMailEdl;
-  ETAT.apres = function(k){ if(k === "sens") ETAT.rendu(); };
+  // Date du jour de la saisie : tant que l'état des lieux n'est pas signé et que la date n'a pas été changée à la main
+  var auj = aujourdhui(), majDate = false;
+  if(!d.verrou && d.dateAuto !== false && d.date !== auj){ d.date = auj; majDate = true; }
+  if(!d.verrou && d.dateClesAuto !== false && d.dateCles !== auj){ d.dateCles = auj; majDate = true; }
+  if(majDate) planifierSauvegarde();
+  ETAT.apres = function(k){
+    if(k === "date") d.dateAuto = false;
+    if(k === "dateCles") d.dateClesAuto = false;
+    if(k === "sens") ETAT.rendu();
+  };
   var sortie = d.sens === "sortie", cle = sortie ? "etatS" : "etatE", b = "bien.";
   $("main").innerHTML =
     '<div class="p-tete"><div><p class="kick">État des lieux ' + (sortie ? "de sortie" : "d'entrée") + ' · logement meublé</p><h1 class="p-titre">' + esc(nomsLocataires(d)) + '</h1>' +
