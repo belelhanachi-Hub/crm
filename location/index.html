@@ -1448,8 +1448,6 @@ async function pdfBail(d){
   f.champ("Modalité de production d'eau chaude sanitaire", bi.eauChaude + (/Collective/.test(bi.eauChaude) ? " (répartition selon le règlement de copropriété ou les compteurs individuels)" : ""));
   f.champ("Niveau de performance énergétique (DPE)", plein(bi.dpeClasse) ? "classe énergie " + bi.dpeClasse + (plein(bi.dpeGes) ? ", classe climat " + bi.dpeGes : "") : "voir le diagnostic de performance énergétique annexé");
   if(plein(bi.depensesEnergie)) f.champ("Montant estimé des dépenses annuelles d'énergie pour un usage standard", bi.depensesEnergie + (plein(bi.anneeRefEnergie) ? " (prix de l'énergie de référence : " + bi.anneeRefEnergie + ")" : ""));
-  f.para("Rappel : un logement décent doit respecter un niveau minimal de performance énergétique. Ne sont plus décents les logements de classe G depuis le 1er janvier 2025, " +
-    "et ne le seront plus les logements de classe F à compter du 1er janvier 2028 et de classe E à compter du 1er janvier 2034 (article 6 de la loi du 6 juillet 1989).", {taille: 8.2, apres: 4});
   f.para("Le logement est loué meublé. Il comporte au minimum les éléments de mobilier fixés par le décret n° 2015-981 du 31 juillet 2015, dont l'inventaire et l'état détaillé sont annexés au présent contrat.", {apres: 4});
   f.sousTitre("B. Destination des locaux");
   f.para("Usage d'habitation. Le logement constitue la résidence principale du locataire." +
