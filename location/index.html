@@ -754,7 +754,7 @@ function demanderSignature(o){
   return new Promise(function(ok){
     var mention = o.mention || "Lu et approuvé";
     var b = ouvrirModale(
-      '<p class="kick">' + esc(o.role) + '</p><h2>Signature de ' + esc(o.nom) + '</h2>' +
+      '<p class="kick">' + esc(o.role) + '</p><h2>' + (o.nom === o.role ? "Signature" : "Signature de " + esc(o.nom)) + '</h2>' +
       (o.resume ? '<div class="texte-legal">' + o.resume + '</div>' : '') +
       '<label class="coche" style="margin-top:10px"><input type="checkbox" id="sig-lu"><span>Je déclare avoir lu l\'intégralité du document, j\'en accepte les termes et je signe : <b>« ' + esc(mention) + ' »</b>.</span></label>' +
       '<div class="zone-sig" id="sig-zone"><canvas id="sig-canvas"></canvas><div class="ligne"></div><div class="ind">Signez ici, avec le doigt ou le stylet</div></div>' +
@@ -1083,9 +1083,9 @@ ACTIONS.deverrouiller = function(){
   ETAT.doc.signatures = {}; ETAT.doc.verrou = false; ETAT.doc.empreinte = ""; planifierSauvegarde(); ETAT.rendu();
 };
 function afficherControle(ctrl){
-  return ouvrirModale('<h2>Avant de signer</h2>' +
+  return ouvrirModale('<h2>Avant de signer</h2><p class="aide" style="margin:0 0 10px">Simples rappels : vous pouvez signer sans les corriger.</p>' +
     (ctrl.erreurs.length ? '<div class="enc erreur"><b>À corriger, la signature est bloquée :</b><ul>' + ctrl.erreurs.map(function(x){ return "<li>" + x + "</li>"; }).join("") + '</ul></div>' : "") +
-    (ctrl.alertes.length ? '<div class="enc alerte"><b>À vérifier :</b><ul>' + ctrl.alertes.map(function(x){ return "<li>" + x + "</li>"; }).join("") + '</ul></div>' : "") +
+    (ctrl.alertes.length ? '<div class="enc alerte"><b>Cases vides ou à vérifier :</b><ul>' + ctrl.alertes.map(function(x){ return "<li>" + x + "</li>"; }).join("") + '</ul></div>' : "") +
     '<div class="barre" style="justify-content:flex-end"><button class="btn" data-act="fermer">' + (ctrl.erreurs.length ? "Corriger" : "Retour") + '</button>' +
     (ctrl.erreurs.length ? "" : '<button class="btn pri" data-act="signerQuandMeme">Continuer vers la signature</button>') + '</div>');
 }
@@ -1099,7 +1099,7 @@ ACTIONS.signer = async function(el, force){
   }
   fermerModale();
   var x = signatairesDe(d).find(function(s){ return s.cle === cle; });
-  if(!plein(x.nom.replace(/^(Monsieur|Madame)\s*/, ""))){ toast("Renseignez d'abord le nom du signataire.", true); return; }
+  if(!plein(x.nom.replace(/^(Monsieur|Madame)\s*/, ""))) x.nom = x.role;
   if(!d.verrou){ await sauverMaintenant(); d.empreinte = await sha256(contenuSigne(d)); }
   var sig = await demanderSignature({role: x.role, nom: x.nom, resume: ETAT.resume ? ETAT.resume(d, x) : "", mention: d.type === "edl" ? "Lu et approuvé, certifié exact" : "Lu et approuvé, bon pour accord"});
   if(!sig){ if(!d.verrou) d.empreinte = ""; return; }
@@ -1391,7 +1391,7 @@ function controleBail(d){
   });
   if(d.decretRelocation === "Oui" && !plein(d.dernierLoyer)) a.push("Zone tendue : indiquez le dernier loyer du précédent locataire (s'il est parti depuis moins de 18 mois).");
   if(d.duree === "9 mois") a.push("Bail de 9 mois : réservé à un locataire étudiant.");
-  return {erreurs: e, alertes: a};
+  return {erreurs: [], alertes: e.concat(a)};          // rien n'est bloquant : simples rappels
 }
 function resumeBail(d, x){
   var r = calculBail(d);
@@ -1440,8 +1440,8 @@ async function pdfBail(d){
   f.champ("Type d'habitat", bi.typeHabitat);
   f.champ("Régime juridique de l'immeuble", bi.regime);
   if(plein(bi.periodeConstruction) && bi.periodeConstruction !== "À préciser") f.champ("Période de construction", bi.periodeConstruction);
-  f.champ("Surface habitable", nombre(nb(bi.surface), nb(bi.surface) % 1 ? 2 : 0) + " m²");
-  f.champ("Nombre de pièces principales", String(bi.pieces) + (plein(bi.typeLogement) ? " (" + bi.typeLogement + ")" : ""));
+  f.champ("Surface habitable", plein(bi.surface) ? nombre(nb(bi.surface), nb(bi.surface) % 1 ? 2 : 0) + " m²" : "");
+  f.champ("Nombre de pièces principales", [bi.pieces, plein(bi.typeLogement) ? "(" + bi.typeLogement + ")" : ""].filter(plein).join(" "));
   f.champ("Autres parties du logement", bi.autresParties);
   f.champ("Éléments d'équipement du logement", bi.equipements);
   f.champ("Modalité de production de chauffage", bi.chauffage + (/Collectif/.test(bi.chauffage) ? " (répartition de la consommation selon le règlement de copropriété ou les répartiteurs individuels)" : ""));
@@ -1498,7 +1498,7 @@ async function pdfBail(d){
   f.sousTitre((coloc ? "D" : "C") + ". Modalités de paiement");
   f.para("- périodicité du paiement : mensuelle ;");
   f.para("- paiement : à échoir, c'est-à-dire d'avance, pour le mois en cours ;");
-  f.para([{t: "- date de paiement : "}, {t: "au plus tard le " + (nb(d.jourPaiement) === 1 ? "1er" : d.jourPaiement) + " de chaque mois", p: B}, {t: " ;"}]);
+  f.para([{t: "- date de paiement : "}, {t: "au plus tard le " + (nb(d.jourPaiement) === 1 ? "1er" : plein(d.jourPaiement) ? d.jourPaiement : "5") + " de chaque mois", p: B}, {t: " ;"}]);
   f.para("- moyen de paiement : " + d.moyenPaiement + (/Virement/.test(d.moyenPaiement) && plein(d.bailleur.iban) ? " sur le compte IBAN " + d.bailleur.iban : "") + " ;");
   f.para([{t: "- montant total dû à la première échéance de paiement pour une période complète de location : "},
     {t: euros(r.mensuel), p: B}, {t: " (loyer " + euros(r.loyer) + " + charges " + euros(r.charges) + (r.assurance ? " + assurance " + euros(r.assurance) : "") + ")."}]);
@@ -1550,7 +1550,7 @@ async function pdfBail(d){
   ANNEXES_BAIL.filter(function(x){ return d.annexes[x[0]]; }).forEach(function(x){ f.para("- " + x[1] + ".", {retrait: 10, taille: 8.8}); });
 
   f.titre("Signatures");
-  f.para("Fait à " + d.lieuSignature + ", le " + dateLongue(d.dateSignature) + ". Le présent contrat est établi sous forme électronique ; chaque partie en reçoit un exemplaire au format PDF. " +
+  f.para((plein(d.lieuSignature) ? "Fait à " + d.lieuSignature + ", le " : "Fait le ") + (dateLongue(d.dateSignature) || dateLongue(aujourdhui())) + ". Le présent contrat est établi sous forme électronique ; chaque partie en reçoit un exemplaire au format PDF. " +
     "Chaque signataire a apposé sa signature précédée de la mention « Lu et approuvé, bon pour accord ».", {apres: 10});
   var sigs = signatairesDe(d).map(function(x){ return Object.assign({sig: (d.signatures || {})[x.cle]}, x); });
   f.signatures(sigs);
@@ -1846,7 +1846,7 @@ function controleEdl(d){
   var invVides = d.inventaire.filter(function(x){ return !x[cle]; }).length;
   if(invVides) a.push(invVides + " élément(s) de l'inventaire du mobilier sans état.");
   if(!d.pieces.length) e.push("Aucune pièce décrite.");
-  return {erreurs: e, alertes: a};
+  return {erreurs: [], alertes: e.concat(a)};          // rien n'est bloquant : simples rappels
 }
 function resumeEdl(d){
   var n = Object.keys(d.photos || {}).length;
@@ -1956,7 +1956,7 @@ async function pdfEdl(d){
   ment.forEach(function(m){ f.para("- " + m, {taille: 8.4}); });
 
   f.titre("Signatures");
-  f.para("Fait à " + d.lieu + ", le " + dateLongue(d.date) + ". Chaque signataire a apposé sa signature précédée de la mention « Lu et approuvé, certifié exact ».", {apres: 10});
+  f.para((plein(d.lieu) ? "Fait à " + d.lieu + ", le " : "Fait le ") + (dateLongue(d.date) || dateLongue(aujourdhui())) + ". Chaque signataire a apposé sa signature précédée de la mention « Lu et approuvé, certifié exact ».", {apres: 10});
   var sigs = signatairesDe(d).map(function(x){ return Object.assign({sig: (d.signatures || {})[x.cle]}, x); });
   f.signatures(sigs);
 
