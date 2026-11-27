@@ -1082,22 +1082,9 @@ ACTIONS.deverrouiller = function(){
   if(!confirm("Modifier le document efface toutes les signatures déjà apposées. Chaque partie devra signer à nouveau. Continuer ?")) return;
   ETAT.doc.signatures = {}; ETAT.doc.verrou = false; ETAT.doc.empreinte = ""; planifierSauvegarde(); ETAT.rendu();
 };
-function afficherControle(ctrl){
-  return ouvrirModale('<h2>Avant de signer</h2><p class="aide" style="margin:0 0 10px">Simples rappels : vous pouvez signer sans les corriger.</p>' +
-    (ctrl.erreurs.length ? '<div class="enc erreur"><b>À corriger, la signature est bloquée :</b><ul>' + ctrl.erreurs.map(function(x){ return "<li>" + x + "</li>"; }).join("") + '</ul></div>' : "") +
-    (ctrl.alertes.length ? '<div class="enc alerte"><b>Cases vides ou à vérifier :</b><ul>' + ctrl.alertes.map(function(x){ return "<li>" + x + "</li>"; }).join("") + '</ul></div>' : "") +
-    '<div class="barre" style="justify-content:flex-end"><button class="btn" data-act="fermer">' + (ctrl.erreurs.length ? "Corriger" : "Retour") + '</button>' +
-    (ctrl.erreurs.length ? "" : '<button class="btn pri" data-act="signerQuandMeme">Continuer vers la signature</button>') + '</div>');
-}
 ACTIONS.fermer = function(){ fermerModale(); };
-var SIGNATURE_EN_ATTENTE = null;
-ACTIONS.signer = async function(el, force){
-  var d = ETAT.doc, cle = el ? el.dataset.cle : SIGNATURE_EN_ATTENTE;
-  if(!d.verrou && !force){
-    var ctrl = ETAT.controle(d);
-    if(ctrl.erreurs.length || ctrl.alertes.length){ SIGNATURE_EN_ATTENTE = cle; afficherControle(ctrl); return; }
-  }
-  fermerModale();
+ACTIONS.signer = async function(el){
+  var d = ETAT.doc, cle = el.dataset.cle;
   var x = signatairesDe(d).find(function(s){ return s.cle === cle; });
   if(!plein(x.nom.replace(/^(Monsieur|Madame)\s*/, ""))) x.nom = x.role;
   if(!d.verrou){ await sauverMaintenant(); d.empreinte = await sha256(contenuSigne(d)); }
@@ -1107,7 +1094,6 @@ ACTIONS.signer = async function(el, force){
   await sauverMaintenant(); ETAT.rendu();
   toast("Signature enregistrée.");
 };
-ACTIONS.signerQuandMeme = function(){ ACTIONS.signer(null, true); };
 
 /* ---------- PDF : générer, ouvrir, envoyer ---------- */
 function blocPdf(){
@@ -1210,7 +1196,7 @@ function appliquerBien(d, bien){
   d.loyer = bien.loyer; d.charges = bien.charges; d.modeCharges = bien.modeCharges || MODES_CHARGES[0];
   d.depotMois = bien.depotMois || "1"; d.decretRelocation = bien.zoneTendue || "Non";
   d.lieuSignature = bien.lieuSignature || bien.ville || "";
-  d.annexes = {notice: true, dpe: true, erp: true, edl: true, inventaire: true, copro: bien.regime === "Copropriété", elec: false, gaz: false,
+  d.annexes = {notice: false, dpe: false, erp: false, edl: true, inventaire: true, copro: false, elec: false, gaz: false,
     plomb: false, amiante: false, bruit: false, autorisation: false};
 }
 
@@ -1283,7 +1269,7 @@ function ecranBail(d){
   ETAT.doc = d;
   ETAT.sauver = function(){ d.modifie = new Date().toISOString(); return ecrireDoc(d); };
   ETAT.rendu = function(){ var y = window.scrollY; ecranBail(d); window.scrollTo(0, y); };
-  ETAT.controle = controleBail; ETAT.pdf = pdfBail; ETAT.resume = resumeBail; ETAT.texteMail = texteMailBail;
+  ETAT.pdf = pdfBail; ETAT.resume = resumeBail; ETAT.texteMail = texteMailBail;
   // Date du jour de la saisie : tant que le bail n'est pas signé et que la date n'a pas été changée à la main
   var auj = aujourdhui(), majDate = false;
   if(!d.verrou && d.dateEffetAuto !== false && d.dateEffet !== auj){ d.dateEffet = auj; majDate = true; }
@@ -1342,7 +1328,7 @@ function ecranBail(d){
     '</div>' +
     '<div class="bloc"><h2><span class="n">9</span> Annexes jointes au bail</h2><div class="coches">' +
       ANNEXES_BAIL.map(function(a){ return coche(a[1], "annexes." + a[0]); }).join("") +
-    '</div><p class="aide" style="margin-top:8px">Les annexes cochées doivent être remises au locataire avec le bail (par e-mail avec le PDF, ou sur papier).</p></div>' +
+    '</div><p class="aide" style="margin-top:8px">L\'état des lieux et l\'inventaire du mobilier se font dans l\'outil (bouton « Créer l\'état des lieux d\'entrée »). Les autres annexes sont facultatives : cochez seulement celles que vous remettez.</p></div>' +
     '<div class="bloc"><h2><span class="n">10</span> Signature</h2><div class="g">' +
       champ("Fait à", "lieuSignature", {cls: "c6", oblig: true}) + champ("Le", "dateSignature", {type: "date", cls: "c6", oblig: true}) +
     '</div></div>' +
@@ -1377,32 +1363,6 @@ function majCalculsBail(){
   var irl = document.querySelector('[data-k="irl"]'); if(irl) irl.placeholder = irlReference(d.dateEffet);
 }
 
-/* ---------- Contrôle de conformité avant signature ---------- */
-function controleBail(d){
-  var e = [], a = [], r = calculBail(d), bi = d.bien || {};
-  if(!plein(d.bailleur.nom) || !plein(d.bailleur.prenom)) e.push("Nom et prénom du bailleur.");
-  if(!plein(d.bailleur.adresse)) e.push("Adresse du bailleur (domicile ou siège).");
-  d.locataires.forEach(function(l, i){
-    if(!plein(l.nom) || !plein(l.prenom)) e.push("Nom et prénom du locataire " + (i + 1) + ".");
-    if(!plein(l.email)) a.push("E-mail du locataire " + (i + 1) + " : nécessaire pour lui remettre son exemplaire signé.");
-  });
-  if(!plein(bi.adresse) || !plein(bi.cp) || !plein(bi.ville)) e.push("Adresse complète du logement.");
-  if(!(nb(bi.surface) > 0)) e.push("Surface habitable (mention obligatoire).");
-  else if(nb(bi.surface) < 9) e.push("Surface habitable inférieure à 9 m² : le logement n'est pas décent.");
-  if(!(nb(bi.pieces) > 0)) e.push("Nombre de pièces principales.");  if(!plein(bi.dpeClasse)) a.push("Classe énergie du DPE non renseignée : le bail renverra au DPE annexé.");
-  if(!dateOk(d.dateEffet)) e.push("Date de prise d'effet.");
-  if(!(r.loyer > 0)) e.push("Montant du loyer.");
-  if(r.depot > 2 * r.loyer + 0.001) e.push("Dépôt de garantie supérieur à 2 mois de loyer hors charges (maximum légal en meublé).");
-  if(plein(d.gratuiteDu) !== plein(d.gratuiteAu) || (plein(d.gratuiteDu) && d.gratuiteAu < d.gratuiteDu)) e.push("Dates des jours offerts incomplètes ou inversées.");
-  if(!(nb(d.jourPaiement) >= 1 && nb(d.jourPaiement) <= 31)) e.push("Jour limite de paiement.");
-  if(!plein(d.lieuSignature) || !dateOk(d.dateSignature)) e.push("Lieu et date de signature.");
-  ["notice", "dpe", "erp", "edl", "inventaire"].forEach(function(k){
-    if(!d.annexes[k]) a.push("Annexe obligatoire non cochée : " + ANNEXES_BAIL.find(function(x){ return x[0] === k; })[1] + ".");
-  });
-  if(d.decretRelocation === "Oui" && !plein(d.dernierLoyer)) a.push("Zone tendue : indiquez le dernier loyer du précédent locataire (s'il est parti depuis moins de 18 mois).");
-  if(d.duree === "9 mois") a.push("Bail de 9 mois : réservé à un locataire étudiant.");
-  return {erreurs: [], alertes: e.concat(a)};          // rien n'est bloquant : simples rappels
-}
 function resumeBail(d, x){
   var r = calculBail(d);
   return "<b>Bail de location meublée</b> : " + esc([d.bien.adresse, d.bien.complement, d.bien.cp, d.bien.ville].filter(plein).join(", ")) +
@@ -1456,9 +1416,9 @@ async function pdfBail(d){
   f.champ("Éléments d'équipement du logement", bi.equipements);
   f.champ("Modalité de production de chauffage", bi.chauffage + (/Collectif/.test(bi.chauffage) ? " (répartition de la consommation selon le règlement de copropriété ou les répartiteurs individuels)" : ""));
   f.champ("Modalité de production d'eau chaude sanitaire", bi.eauChaude + (/Collective/.test(bi.eauChaude) ? " (répartition selon le règlement de copropriété ou les compteurs individuels)" : ""));
-  f.champ("Niveau de performance énergétique (DPE)", plein(bi.dpeClasse) ? "classe énergie " + bi.dpeClasse + (plein(bi.dpeGes) ? ", classe climat " + bi.dpeGes : "") : "voir le diagnostic de performance énergétique annexé");
+  if(plein(bi.dpeClasse)) f.champ("Niveau de performance énergétique (DPE)", "classe énergie " + bi.dpeClasse + (plein(bi.dpeGes) ? ", classe climat " + bi.dpeGes : ""));
   if(plein(bi.depensesEnergie)) f.champ("Montant estimé des dépenses annuelles d'énergie pour un usage standard", bi.depensesEnergie + (plein(bi.anneeRefEnergie) ? " (prix de l'énergie de référence : " + bi.anneeRefEnergie + ")" : ""));
-  f.para("Le logement est loué meublé. Il comporte au minimum les éléments de mobilier fixés par le décret n° 2015-981 du 31 juillet 2015, dont l'inventaire et l'état détaillé sont annexés au présent contrat.", {apres: 4});
+  f.para("Le logement est loué meublé. L'inventaire et l'état détaillé du mobilier sont annexés au présent contrat.", {apres: 4});
   f.sousTitre("B. Destination des locaux");
   f.para("Usage d'habitation. Le logement constitue la résidence principale du locataire." +
     (bi.servitudeRP === "Oui" ? " Le logement est soumis à une servitude de résidence principale (article L. 151-14-1 du code de l'urbanisme) : il doit être occupé à titre de résidence principale." : ""));
@@ -1557,7 +1517,7 @@ async function pdfBail(d){
 
   f.titre("XI. Annexes");
   f.para("Sont annexées et jointes au contrat de location les pièces suivantes :");
-  ANNEXES_BAIL.filter(function(x){ return d.annexes[x[0]]; }).forEach(function(x){ f.para("- " + x[1] + ".", {retrait: 10, taille: 8.8}); });
+  ANNEXES_BAIL.filter(function(x){ return (d.annexes || {})[x[0]]; }).forEach(function(x){ f.para("- " + x[1] + ".", {retrait: 10, taille: 8.8}); });
 
   f.titre("Signatures");
   f.para((plein(d.lieuSignature) ? "Fait à " + d.lieuSignature + ", le " : "Fait le ") + (dateLongue(d.dateSignature) || dateLongue(aujourdhui())) + ". Le présent contrat est établi sous forme électronique ; chaque partie en reçoit un exemplaire au format PDF. " +
@@ -1575,7 +1535,7 @@ async function pdfBail(d){
 /* ---- 07_edl.js ---- */
 /* =====================================================================
    ÉTAT DES LIEUX (entrée / sortie) : loi du 6 juillet 1989 art. 3-2, décret n° 2016-382
-   Logement meublé : inventaire du mobilier (décret n° 2015-981)
+   Logement meublé : inventaire du mobilier
    ===================================================================== */
 var ETATS = [{v: "N", t: "Neuf"}, {v: "B", t: "Bon"}, {v: "U", t: "Usage"}, {v: "M", t: "Mauvais"}, {v: "HS", t: "HS"}, {v: "A", t: "Absent"}];
 var LIB_ETAT = {N: "Neuf", B: "Bon état", U: "État d'usage", M: "Mauvais état", HS: "Hors service", A: "Absent / sans objet"};
@@ -1609,7 +1569,7 @@ var PIECES_PAR_TYPE = {
   "T3": ["Équipements techniques et sécurité", "Couloir / Dégagement", "Séjour", "Cuisine", "Chambre", "Chambre", "Salle de bain / Salle d'eau", "WC"],
   "T4": ["Équipements techniques et sécurité", "Couloir / Dégagement", "Séjour", "Cuisine", "Chambre", "Chambre", "Chambre", "Salle de bain / Salle d'eau", "WC"]
 };
-/* Mobilier minimal d'un logement meublé (décret n° 2015-981 du 31 juillet 2015), puis compléments usuels */
+/* Liste de départ de l'inventaire (modifiable librement) */
 var INVENTAIRE_DEFAUT = [
   ["Literie avec couette ou couverture", 1], ["Dispositif d'occultation des fenêtres (pièce de sommeil)", 1], ["Plaques de cuisson", 1], ["Four ou four à micro-ondes", 1],
   ["Réfrigérateur avec compartiment congélation (-6 °C ou moins)", 1], ["Vaisselle : assiettes", 4], ["Vaisselle : verres", 4], ["Couverts (jeux complets)", 4],
@@ -1664,7 +1624,7 @@ function ecranEdl(d){
   ETAT.doc = d;
   ETAT.sauver = function(){ d.modifie = new Date().toISOString(); return ecrireDoc(d); };
   ETAT.rendu = function(){ var y = window.scrollY; ecranEdl(d); window.scrollTo(0, y); };
-  ETAT.controle = controleEdl; ETAT.pdf = pdfEdl; ETAT.resume = resumeEdl; ETAT.texteMail = texteMailEdl;
+  ETAT.pdf = pdfEdl; ETAT.resume = resumeEdl; ETAT.texteMail = texteMailEdl;
   // Date du jour de la saisie : tant que l'état des lieux n'est pas signé et que la date n'a pas été changée à la main
   var auj = aujourdhui(), majDate = false;
   if(!d.verrou && d.dateAuto !== false && d.date !== auj){ d.date = auj; majDate = true; }
@@ -1711,7 +1671,7 @@ function ecranEdl(d){
       '<div class="barre masque-verrou"><select class="in" id="modele-piece" style="max-width:320px">' + Object.keys(MODELES_PIECES).map(function(n){ return '<option>' + esc(n) + '</option>'; }).join("") +
       '</select><button class="btn" data-act="ajouterPiece">Ajouter la pièce</button></div></div>' +
     '<div class="bloc"><h2><span class="n">7</span> Inventaire du mobilier</h2>' +
-      '<p class="aide" style="margin:0 0 12px">Les 12 premières lignes correspondent au mobilier minimal obligatoire d\'un logement meublé (décret n° 2015-981).</p>' +
+      '<p class="aide" style="margin:0 0 12px">Liste libre : supprimez avec la croix ce qui n\'existe pas, ajoutez vos propres meubles et objets. Une ligne sans état reste possible.</p>' +
       d.inventaire.map(function(e, i){ return blocElement(d, e, "inventaire." + i, sortie, cle, true); }).join("") +
       '<button class="btn petit masque-verrou" data-act="ajouterLigne" data-liste="inventaire" style="margin-top:10px">Ajouter un meuble ou objet</button></div>' +
     '<div class="bloc"><h2><span class="n">8</span> Observations</h2>' +
@@ -1841,31 +1801,6 @@ function brancherPhotos(){
   });
 }
 
-/* ---------- Contrôle avant signature (mentions du décret n° 2016-382) ---------- */
-function controleEdl(d){
-  var e = [], a = [], sortie = d.sens === "sortie", cle = sortie ? "etatS" : "etatE";
-  if(!dateOk(d.date)) e.push("Date de l'état des lieux.");
-  if(!plein(d.bien.adresse) || !plein(d.bien.ville)) e.push("Adresse du logement.");
-  if(!plein(d.bailleur.nom)) e.push("Nom du bailleur.");
-  if(!plein(d.bailleur.adresse)) e.push("Domicile du bailleur (mention obligatoire).");
-  d.locataires.forEach(function(l, i){
-    if(!plein(l.nom) || !plein(l.prenom)) e.push("Nom et prénom du locataire " + (i + 1) + ".");
-    if(sortie && !plein(l.nouvelleAdresse)) e.push("Nouvelle adresse du locataire " + (i + 1) + " (mention obligatoire à la sortie).");
-    if(!plein(l.email)) a.push("E-mail du locataire " + (i + 1) + " : nécessaire pour lui remettre son exemplaire.");
-  });
-  if(sortie && !dateOk(d.dateEdlEntree)) e.push("Date de l'état des lieux d'entrée (mention obligatoire à la sortie).");
-  if(!plein(d.lieu)) e.push("Lieu (« Fait à »).");
-  if(!d.compteurs.some(function(c){ return plein(sortie ? c.indexS : c.indexE); })) a.push("Aucun relevé de compteur saisi. S'il existe des compteurs individuels, le relevé est obligatoire.");
-  if(!d.cles.some(function(c){ return plein(sortie ? c.nbS : c.nbE); })) a.push("Aucune clé indiquée : le détail et la destination des clés sont obligatoires.");
-  var vides = 0, mauvais = 0;
-  d.pieces.forEach(function(p){ p.elements.forEach(function(x){ if(!x[cle]) vides++; if(/M|HS/.test(x[cle] || "") && !plein(x.obs)) mauvais++; }); });
-  if(vides) a.push(vides + " élément(s) de pièce sans état : ils figureront « non renseigné ».");
-  if(mauvais) a.push(mauvais + " élément(s) en mauvais état ou hors service sans observation : décrivez le défaut.");
-  var invVides = d.inventaire.filter(function(x){ return !x[cle]; }).length;
-  if(invVides) a.push(invVides + " élément(s) de l'inventaire du mobilier sans état.");
-  if(!d.pieces.length) e.push("Aucune pièce décrite.");
-  return {erreurs: [], alertes: e.concat(a)};          // rien n'est bloquant : simples rappels
-}
 function resumeEdl(d){
   var n = Object.keys(d.photos || {}).length;
   return "<b>État des lieux " + (d.sens === "sortie" ? "de sortie" : "d'entrée") + "</b> du " + dateFr(d.date) + " : " + esc([d.bien.adresse, d.bien.cp, d.bien.ville].filter(plein).join(" ")) +
