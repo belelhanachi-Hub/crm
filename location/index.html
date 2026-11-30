@@ -1075,7 +1075,8 @@ function ecranBien(id){
     '<div class="bloc"><h2>Location en cours (pour les quittances)</h2><div class="g">' +
       champ("Type de location", p + "typeLocation", {type: "select", options: ["Meublée", "Vide"], cls: "c4"}) +
       champ("Date d'entrée du locataire", p + "dateEntree", {type: "date", cls: "c4"}) +
-      champ("Loyer payable le (jour du mois)", p + "jourPaiement", {type: "nombre", cls: "c4"}) + '</div>' +
+      champ("Loyer payable le (jour du mois)", p + "jourPaiement", {type: "nombre", cls: "c4"}) +
+      champ("Le loyer arrive en général", p + "recuFinMoisPrecedent", {type: "select", options: [{v: "Non", t: "Le jour prévu du mois"}, {v: "Oui", t: "Fin du mois précédent (vers le 28-30, jour ouvré)"}], cls: "c12"}) + '</div>' +
       b.locatairesActuels.map(function(l, k){
         var q = p + "locatairesActuels." + k + ".";
         return '<div class="carte-loc"><div class="bloc-tete"><h3>Locataire en place ' + (k + 1) + '</h3><button class="lien danger" data-act="retirerLocBien" data-k="' + k + '">Retirer</button></div><div class="g">' +
@@ -2325,6 +2326,19 @@ function periodeDuMois(d, m){
   return {du: debut, au: fin};
 }
 function totalLigne(l){ return arrondi(nb(l.loyer) + nb(l.charges)); }
+/* Date de paiement habituelle d'un mois : le jour prévu du mois, ou fin du mois précédent (paiement d'avance vers le 28-30),
+   ramenée au jour ouvré précédent si elle tombe un samedi ou un dimanche */
+function datePaiementHabituelle(bien, m){
+  var d;
+  if(bien.recuFinMoisPrecedent === "Oui"){
+    var p = m.split("-"), fin = new Date(+p[0], +p[1] - 1, 0);          // dernier jour du mois précédent
+    d = new Date(fin.getFullYear(), fin.getMonth(), Math.min(30, fin.getDate()));
+  } else {
+    var q = m.split("-"); d = new Date(+q[0], +q[1] - 1, Math.min(28, Math.max(1, nb(bien.jourPaiement) || 1)));
+  }
+  while(d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1);
+  return isoJour(d);
+}
 
 async function locatairesDuBien(bien){
   if(bien.locatairesActuels && bien.locatairesActuels.some(function(l){ return plein(l.nom); })) return copie(bien.locatairesActuels);
@@ -2343,11 +2357,10 @@ async function nouvelleQuittance(bienId){
 /* Une ligne par mois de la période ; les montants déjà modifiés sont conservés */
 function recalculerLignes(d){
   var anciennes = {}; (d.lignes || []).forEach(function(l){ anciennes[l.mois] = l; });
-  var jour = Math.min(28, Math.max(1, nb(d.bien.jourPaiement) || 1));
   d.lignes = listeMois(d.du, d.au).map(function(m){
     if(anciennes[m]) return anciennes[m];
     var loyer = String(d.bien.loyer || ""), charges = String(d.bien.charges || "");
-    return {mois: m, loyer: loyer, charges: charges, paye: String(arrondi(nb(loyer) + nb(charges))), datePaiement: m + "-" + deux(jour)};
+    return {mois: m, loyer: loyer, charges: charges, paye: String(arrondi(nb(loyer) + nb(charges))), datePaiement: datePaiementHabituelle(d.bien, m)};
   });
 }
 
