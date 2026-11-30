@@ -1183,8 +1183,9 @@ ACTIONS.genererPdf = async function(el){
     await sauverMaintenant();
     var r = await ETAT.pdf(ETAT.doc);
     PDF_COURANT = r; r.type = ETAT.doc.type;
+    if(ETAT.doc.type === "quittance") await ETAT.sauver();      // garde l'horodatage de la signature électronique
     $("zone-pdf").hidden = false;
-    var d = ETAT.doc, manque = d.type === "quittance" ? !d.signature : !signatairesDe(d).every(function(x){ return (d.signatures || {})[x.cle]; });
+    var d = ETAT.doc, manque = d.type === "quittance" ? !d.signature && !d.signatureElec : !signatairesDe(d).every(function(x){ return (d.signatures || {})[x.cle]; });
     var taille = r.blob.size / 1024;
     $("info-pdf").innerHTML = esc(r.nom) + " (" + (taille > 1024 ? nombre(taille / 1024, 1) + " Mo" : nombre(taille, 0) + " Ko") + ")" +
       (manque ? ' : <b style="color:var(--err)">attention, ' + (d.type === "quittance" ? "pas de signature" : "toutes les signatures ne sont pas encore apposées") + '.</b>' : "") +
@@ -2350,7 +2351,7 @@ async function nouvelleQuittance(bienId){
   var m = moisCourantIso(), maintenant = new Date().toISOString();
   var d = {id: uid("qt"), type: "quittance", cree: maintenant, modifie: maintenant, bienId: bien.id, bien: copie(bien), bailleur: copie(REGLAGES.bailleur),
     locataires: await locatairesDuBien(bien), du: m, au: m, lignes: [], lieu: REGLAGES.lieuQuittance || "", dateEmission: aujourdhui(),
-    signature: REGLAGES.signatureBailleur ? copie(REGLAGES.signatureBailleur) : null};
+    signature: REGLAGES.signatureBailleur ? copie(REGLAGES.signatureBailleur) : null, signerElec: true};
   recalculerLignes(d);
   return d;
 }
@@ -2425,7 +2426,9 @@ function ecranQuittance(d){
     '</div><h3 style="margin:6px 0 10px">Signature</h3><div class="sigs"><div class="sig' + (d.signature ? " ok" : "") + '">' +
       (d.signature ? '<img alt="Signature" src="data:image/jpeg;base64,' + d.signature.b64 + '"><button class="lien" data-act="signerQuittance">Refaire la signature</button>'
                    : '<span class="muet">Pas encore de signature.</span><button class="btn pri" data-act="signerQuittance">Signer</button>') +
-    '</div></div><p class="aide" style="margin-top:8px">La signature est gardée pour les prochaines quittances.</p></div>' +
+    '</div></div><p class="aide" style="margin-top:8px">La signature dessinée est gardée pour les prochaines quittances (facultative).</p>' +
+    '<label class="coche"><input type="checkbox" data-k="signerElec"' + (d.signerElec !== false ? " checked" : "") + '><span><b>Signer électroniquement chaque quittance</b> : un cachet avec votre nom, la date, l\'heure et l\'empreinte SHA-256 du document est ajouté sur chaque page à la création du PDF.</span></label>' +
+    (d.signatureElec && d.signerElec !== false ? '<p class="aide">Dernière signature électronique : ' + esc(horodatage(d.signatureElec.date)) + '.</p>' : "") + '</div>' +
     '<div class="bloc"><h2>PDF et envoi</h2>' + blocPdf() + '</div>' +
     '<div class="barre" style="justify-content:space-between"><a class="lien" href="#/quittances">Retour aux quittances</a><button class="lien danger" data-act="supprimerDoc">Supprimer</button></div>';
   majTotauxQuittance();
@@ -2450,8 +2453,20 @@ function texteMailQuittance(d){
     [d.bien.adresse, d.bien.complement, (d.bien.cp || "") + " " + (d.bien.ville || "")].filter(plein).join(", ") + ".\n\nCordialement,\n" + [d.bailleur.prenom, d.bailleur.nom].filter(plein).join(" ");
 }
 
+/* ---------- Signature électronique du bailleur ----------
+   Nom du signataire, date et heure, appareil, et empreinte SHA-256 du contenu des quittances.
+   L'horodatage est gardé tant que le contenu ne change pas ; toute modification entraîne une nouvelle signature. */
+async function signerElecQuittance(d){
+  var c = copie(d); delete c.signatureElec; delete c.modifie; delete c.signature; delete c.signerElec;
+  var h = await sha256(JSON.stringify(c)), nom = nomComplet(d.bailleur) || "Le bailleur";
+  if(!d.signatureElec || d.signatureElec.empreinte !== h || d.signatureElec.nom !== nom)
+    d.signatureElec = {nom: nom, date: new Date().toISOString(), empreinte: h, appareil: appareil()};
+  return d.signatureElec;
+}
+
 /* ---------- PDF : une page par mois ---------- */
 async function pdfQuittances(d){
+  if(d.signerElec !== false) await signerElecQuittance(d); else d.signatureElec = null;
   var f = new Flux(), lib = libelleCharges(d.bien);
   var adresse = [d.bien.adresse, d.bien.complement, (d.bien.cp || "") + " " + (d.bien.ville || "")].filter(plein).join(", ");
   var noms = d.locataires.map(nomComplet).filter(plein).join(", ") || "le locataire";
@@ -2491,13 +2506,25 @@ async function pdfQuittances(d){
     if(dateOk(l.datePaiement)) f.champ("Paiement reçu le", dateLongue(l.datePaiement));
     f.espace(14);
     f.para((plein(d.lieu) ? "Fait à " + d.lieu + ", le " : "Fait le ") + (dateLongue(d.dateEmission) || dateLongue(aujourdhui())) + ".", {taille: 10, apres: 6});
-    f.place(110);
-    f.p.texte(PDF_W - MG - 190, f.haut + 10, "Le bailleur", {police: "B", taille: 9.5});
+    f.place(116);
+    f.p.texte(MG, f.haut + 10, "Le bailleur", {police: "B", taille: 9.5});
     if(nomSig){
-      var r = Math.min(180 / d.signature.l, 64 / d.signature.h);
-      f.p.image(nomSig, PDF_W - MG - 190, f.haut + 18, d.signature.l * r, d.signature.h * r);
+      var r = Math.min(180 / d.signature.l, 60 / d.signature.h);
+      f.p.image(nomSig, MG, f.haut + 18, d.signature.l * r, d.signature.h * r);
     }
-    f.p.texte(PDF_W - MG - 190, f.haut + 96, sig[0], {taille: 9});
+    f.p.texte(MG, f.haut + 92, sig[0], {taille: 9});
+    var se = d.signatureElec;
+    if(se){                                                   // cachet de signature électronique
+      var bx = MG + LARG - 268, bw = 268, by = f.haut, bh = 100;
+      f.p.rect(bx, by, bw, bh, C_BEIGE3); f.p.rect(bx, by, 2.4, bh, C_VERT);
+      f.p.texte(bx + 12, by + 16, "SIGNATURE ÉLECTRONIQUE", {police: "B", taille: 7, couleur: C_VERT});
+      f.p.texte(bx + 12, by + 32, "Signé électroniquement par", {taille: 8.4, couleur: C_GRIS2});
+      f.p.texte(bx + 12, by + 45, se.nom + ", bailleur", {police: "B", taille: 9.2});
+      f.p.texte(bx + 12, by + 59, "le " + horodatage(se.date), {taille: 8.4});
+      f.p.texte(bx + 12, by + 75, "Empreinte SHA-256 du document :", {taille: 7, couleur: C_GRIS});
+      f.p.texte(bx + 12, by + 85, se.empreinte.slice(0, 32), {taille: 7, couleur: C_GRIS2});
+      f.p.texte(bx + 12, by + 94, se.empreinte.slice(32), {taille: 7, couleur: C_GRIS2});
+    }
     f.haut += 116;
     f.place(70);
     f.haut = Math.max(f.haut, PDF_H - 150);
@@ -2506,7 +2533,8 @@ async function pdfQuittances(d){
       "Le paiement de la présente " + (partiel ? "somme" : "quittance") + " ne présume pas du paiement des termes précédents. Document délivré gratuitement au locataire (article 21 de la loi n° 89-462 du 6 juillet 1989).", {taille: 7.6});
   });
   var per = d.lignes.length > 1 ? moisTexte(d.lignes[0].mois) + " a " + moisTexte(d.lignes[d.lignes.length - 1].mois) : moisTexte((d.lignes[0] || {}).mois || "");
-  var blob = await f.finir({titre: "Quittance de loyer : " + adresse, auteur: nomComplet(d.bailleur), sujet: noms, pied: "Quittance de loyer · " + adresse + " · " + noms});
+  var blob = await f.finir({titre: "Quittance de loyer : " + adresse, auteur: nomComplet(d.bailleur), sujet: noms, pied: "Quittance de loyer · " + adresse + " · " + noms,
+    empreinte: d.signatureElec ? d.signatureElec.empreinte : ""});
   return {blob: blob, nom: nomFichier("Quittance " + (d.bien.ville || "") + " " + d.locataires.map(function(l){ return l.nom; }).join(" ") + " " + per) + ".pdf",
     titre: "Quittance de loyer " + per.replace(" a ", " à ")};
 }
