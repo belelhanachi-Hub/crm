@@ -5086,6 +5086,10 @@ ACTIONS["km-pdf"] = async function(el){
    - seances : par demi-journée (« 2027-01-06m ») {t: sous-module traité ou imposé, n: note}
    Les séances à venir sans choix reçoivent les heures restantes des
    sous-modules, dans l'ordre (comme le fichier Excel d'avancement).
+   Heures réalisées = séances passées du planning (le temps vraiment passé
+   en cours). Une séance passée sans contenu précisé est rattachée, pour ce
+   temps seulement, au sous-module qui suit dans l'ordre du programme : elle
+   ne coche rien (seuls « Terminé » et le contenu choisi font avancer le programme).
    Le bouton « Écrire dans le planning » met ce qu'il faut faire dans la
    demi-journée du planning (champs p et pc de la cellule).
    ===================================================================== */
@@ -5169,6 +5173,19 @@ function calculProg(cl, ref){
   });
   bornes.forEach(function(b){ b.x.nonCouvert = Math.max(0, b.fin - Math.max(b.debut, dispo)); });
   S.forEach(function(s){ var id = s.passee ? s.t : s.prevu; if(id && parM[id]) parM[id].seances.push(s); });
+  // heures réalisées : chaque séance passée compte, sur le contenu choisi ou, à défaut, dans l'ordre du programme
+  var place = {}, ptr = 0;
+  M.forEach(function(x){ x.realise = 0; place[x.m.id] = x.h - note[x.m.id]; });
+  S.forEach(function(s){
+    if(!s.passee) return;
+    var id = s.t;
+    if(!id && M.length){
+      while(ptr < M.length - 1 && place[M[ptr].m.id] <= 1e-9) ptr++;
+      id = s.deduit = M[ptr].m.id; place[id] -= s.h;
+    }
+    s.real = id || "";
+    if(id) parM[id].realise += s.h;
+  });
 
   var R = {S: S, M: M, parM: parM, futures: futures, passees: S.filter(function(s){ return s.passee; }), ref: ref};
   function somme(l, f){ return l.reduce(function(t, x){ return t + f(x); }, 0); }
@@ -5178,7 +5195,8 @@ function calculProg(cl, ref){
   R.nonCouvert = somme(M, function(x){ return x.nonCouvert; });
   R.pct = R.prevu ? R.fait / R.prevu : 0;
   R.passeesH = somme(R.passees, function(s){ return s.h; });
-  R.avance = R.fait - R.passeesH;
+  R.realise = R.passeesH;
+  R.planningTotal = somme(S, function(s){ return s.h; });
   R.planningRestant = somme(futures, function(s){ return s.h; });
   R.marge = R.planningRestant - R.reste;
   var hd = (futures[0] || S[0] || {h: 3.5}).h;
@@ -5192,6 +5210,7 @@ function calculProg(cl, ref){
     x.seances.forEach(function(s){ if(!s.passee){ if(!x.debut) x.debut = s.jour; x.finDate = s.jour; } });
     x.etat = x.reste <= 1e-9 && x.h > 0 ? "fait" : (x.fait > 0 || (modProchaine && modProchaine.id === x.m.id) ? "encours" : "avenir");
   });
+  R.nbBoucles = M.filter(function(x){ return x.etat === "fait"; }).length;
   // compétences, dans l'ordre du programme
   R.comps = [];
   var parC = {};
@@ -5199,10 +5218,10 @@ function calculProg(cl, ref){
     var code = x.m.comp || "-", c = parC[code];
     if(!c){
       var info = (cl.comps || {})[code] || {};
-      c = parC[code] = {code: code, titre: info.titre || "", note: info.note || "", prog: info.prog, prevu: 0, fait: 0, reste: 0, nonCouvert: 0, finCours: null, fin: null, mods: []};
+      c = parC[code] = {code: code, titre: info.titre || "", note: info.note || "", prog: info.prog, prevu: 0, fait: 0, realise: 0, reste: 0, nonCouvert: 0, finCours: null, fin: null, mods: []};
       R.comps.push(c);
     }
-    c.prevu += x.h; c.fait += x.fait; c.reste += x.reste; c.nonCouvert += x.nonCouvert; c.mods.push(x);
+    c.prevu += x.h; c.fait += x.fait; c.realise += x.realise; c.reste += x.reste; c.nonCouvert += x.nonCouvert; c.mods.push(x);
     x.seances.forEach(function(s){ if(!c.fin || s.jour > c.fin) c.fin = s.jour; if(x.m.type !== "dossier" && (!c.finCours || s.jour > c.finCours)) c.finCours = s.jour; });
   });
   R.comps.forEach(function(c){
@@ -5269,7 +5288,7 @@ function listeProg(){
     var R = calculProg(cl), m = R.prochaine ? contenuSeance(R, R.prochaine) : null;
     return '<button class="pg-carte" data-act="aller" data-v="progression/' + cl.id + '">' +
       '<div class="pg-carte-codes">' + chipsCodes(cl) + '</div><h3>' + esc(cl.nom) + '</h3>' +
-      '<div class="pg-pct"><b>' + nombre(R.pct * 100, 0) + ' %</b><span>' + qte(R.fait) + ' h faites sur ' + qte(R.prevu) + ' h</span></div>' +
+      '<div class="pg-pct"><b>' + nombre(R.pct * 100, 0) + ' %</b><span>du programme bouclé · ' + qte(R.realise) + ' h réalisées sur ' + qte(R.prevu) + ' h</span></div>' +
       '<div class="jauge"><i style="width:' + Math.min(100, R.pct * 100).toFixed(1) + '%"></i></div>' +
       '<p class="pg-carte-l"><b>Prochaine séance :</b> ' + (R.prochaine ? esc(jourCourt(R.prochaine.jour) + ", " + creneauTexte(R.prochaine.k)) + '<br><span class="muet">' + esc(m ? m.titre : "Marge libre") + '</span>' : '<span class="muet">aucune au planning</span>') + '</p>' +
       '<p class="pg-carte-l ' + (R.aDemander ? "pg-alerte" : "pg-ok") + '">' + esc(texteMarge(R)) + '</p></button>';
@@ -5298,10 +5317,10 @@ function pageClasseProg(cl){
   // chiffres clés
   var mp = R.prochaine ? contenuSeance(R, R.prochaine) : null;
   h += '<div class="kpis">';
-  h += '<div class="kpi noir"><div class="l">Avancement</div><div class="v">' + nombre(R.pct * 100, 0) + ' %</div><div class="s">' + qte(R.fait) + ' h faites sur ' + qte(R.prevu) + ' h prévues</div></div>';
+  h += '<div class="kpi noir"><div class="l">Avancement</div><div class="v">' + nombre(R.pct * 100, 0) + ' %</div><div class="s">du programme bouclé · ' + R.nbBoucles + ' sous-module' + (R.nbBoucles > 1 ? "s" : "") + ' sur ' + R.M.length + '</div></div>';
   h += '<div class="kpi"><div class="l">Prochaine séance</div><div class="v">' + (R.prochaine ? esc(premiereMaj(jourCourt(R.prochaine.jour))) : "-") + '</div><div class="s">' +
     (R.prochaine ? esc(premiereMaj(creneauTexte(R.prochaine.k)) + " : " + (mp ? mp.titre : "marge libre")) : "Aucune séance à venir au planning") + '</div></div>';
-  h += '<div class="kpi"><div class="l">' + (R.avance >= 0 ? "Avance" : "Retard") + '</div><div class="v">' + qte(Math.abs(R.avance)) + ' h</div><div class="s">heures bouclées comparées aux ' + qte(R.passeesH) + ' h de cours passées</div></div>';
+  h += '<div class="kpi"><div class="l">Heures réalisées</div><div class="v">' + qte(R.realise) + ' h</div><div class="s">' + R.passees.length + ' séance' + (R.passees.length > 1 ? "s" : "") + ' passée' + (R.passees.length > 1 ? "s" : "") + ' sur ' + qte(R.planningTotal) + ' h au planning · ' + qte(R.prevu) + ' h prévues</div></div>';
   h += '<div class="kpi' + (R.aDemander ? " alerte" : " beige") + '"><div class="l">Marge du planning</div><div class="v">' + (R.marge > 0 ? "+" : "") + qte(R.marge) + ' h</div><div class="s">' + esc(texteMarge(R)) + '</div></div>';
   h += '</div>';
 
@@ -5326,16 +5345,16 @@ function pageClasseProg(cl){
 
   // par compétence
   if(R.comps.length){
-    h += '<div class="bloc"><h2>Par compétence</h2><div class="tab-wrap"><table class="t edit"><thead><tr><th>Compétence</th><th>Intitulé</th><th class="num">Prévu</th><th class="num">Fait</th><th class="num">Reste</th><th class="num">Non couvert</th><th style="min-width:150px">Avancement</th><th>Fin prévue</th></tr></thead><tbody>';
+    h += '<div class="bloc"><h2>Par compétence</h2><div class="tab-wrap"><table class="t edit"><thead><tr><th>Compétence</th><th>Intitulé</th><th class="num">Prévu</th><th class="num">Réalisé</th><th class="num">Reste à faire</th><th class="num">Non couvert</th><th style="min-width:150px">Avancement</th><th>Fin prévue</th></tr></thead><tbody>';
     R.comps.forEach(function(c){
       h += '<tr><td><b>' + esc(c.code) + '</b></td><td style="min-width:260px"><input class="in" data-ch="prog" data-id="' + id + '" data-q="comp" data-c="' + esc(c.code) + '" data-f="comp-' + esc(c.code) + '" value="' + esc(c.titre) + '" placeholder="Intitulé de la compétence">' +
         (c.note ? '<div class="aide">' + esc(c.note) + '</div>' : '') + '</td>' +
-        '<td class="num">' + qte(c.prevu) + ' h</td><td class="num">' + qte(c.fait) + ' h</td><td class="num">' + qte(c.reste) + ' h</td>' +
+        '<td class="num">' + qte(c.prevu) + ' h</td><td class="num">' + qte(c.realise) + ' h</td><td class="num">' + qte(c.reste) + ' h</td>' +
         '<td class="num">' + (c.nonCouvert > 1e-9 ? '<b style="color:var(--err)">' + qte(c.nonCouvert) + ' h</b>' : '<span class="muet">-</span>') + '</td>' +
         '<td><div class="pg-av"><div class="jauge"><i style="width:' + Math.min(100, c.pct * 100).toFixed(1) + '%"></i></div><span>' + nombre(c.pct * 100, 0) + ' %</span></div></td>' +
         '<td>' + (c.etat === "fait" ? '<span class="st st-payee">Terminé</span>' : c.fin ? esc(jourCourt(c.fin)) + (c.finCours && c.finCours !== c.fin ? '<div class="aide">Fin des cours : ' + esc(jourCourt(c.finCours)) + '</div>' : '') : '<span class="muet">-</span>') + '</td></tr>';
     });
-    h += '<tr class="total"><td colspan="2">Total</td><td class="num">' + qte(R.prevu) + ' h</td><td class="num">' + qte(R.fait) + ' h</td><td class="num">' + qte(R.reste) + ' h</td><td class="num">' + (R.nonCouvert > 1e-9 ? qte(R.nonCouvert) + ' h' : '-') + '</td><td>' + nombre(R.pct * 100, 0) + ' %</td><td></td></tr>';
+    h += '<tr class="total"><td colspan="2">Total</td><td class="num">' + qte(R.prevu) + ' h</td><td class="num">' + qte(R.realise) + ' h</td><td class="num">' + qte(R.reste) + ' h</td><td class="num">' + (R.nonCouvert > 1e-9 ? qte(R.nonCouvert) + ' h' : '-') + '</td><td>' + nombre(R.pct * 100, 0) + ' %</td><td></td></tr>';
     h += '</tbody></table></div></div>';
   }
 
@@ -5347,9 +5366,9 @@ function pageClasseProg(cl){
     h += '<div class="tab-wrap"><table class="t edit pg-prog"><thead><tr><th>Comp.</th><th>Type</th><th>Sous-module</th><th class="num">Heures</th><th>Terminé</th><th>Où en est-on</th><th></th></tr></thead><tbody>';
     R.M.forEach(function(x, i){
       var m = x.m, ou;
-      if(x.etat === "fait") ou = '<span class="st st-payee">Fait</span>';
+      if(x.etat === "fait") ou = '<span class="st st-payee">Fait</span>' + (x.realise > 0 ? ' <span class="muet">' + qte(x.realise) + ' h réalisées</span>' : '');
       else {
-        ou = (x.fait > 0 ? '<b>' + qte(x.fait) + ' h faites</b> ' : '') + (x.debut ? '<span>' + (x.debut === x.finDate ? esc(jourCourt(x.debut)) : esc(jourCourt(x.debut) + " au " + jourCourt(x.finDate))) + '</span>' : '');
+        ou = (x.realise > 0 ? '<b>' + qte(x.realise) + ' h réalisées</b> ' : '') + (x.debut ? '<span>' + (x.debut === x.finDate ? esc(jourCourt(x.debut)) : esc(jourCourt(x.debut) + " au " + jourCourt(x.finDate))) + '</span>' : '');
         if(x.nonCouvert > 1e-9) ou += '<div style="color:var(--err);font-size:12.5px;font-weight:700">' + qte(x.nonCouvert) + ' h sans séance au planning</div>';
         if(!ou) ou = '<span class="muet">-</span>';
       }
@@ -5364,7 +5383,7 @@ function pageClasseProg(cl){
         '<button class="ico-btn" data-act="prog-mod-bouger" data-id="' + id + '" data-m="' + m.id + '" data-d="1" title="Descendre"' + (i < R.M.length - 1 ? "" : " disabled") + '>' + ICO_PROG.bas + '</button>' +
         '<button class="ico-btn" data-act="prog-mod-sup" data-id="' + id + '" data-m="' + m.id + '" title="Supprimer">' + ICO.corbeille + '</button></td></tr>';
     });
-    h += '<tr class="total"><td colspan="3">Total</td><td class="num">' + qte(R.prevu) + ' h</td><td></td><td colspan="2">' + qte(R.fait) + ' h faites · ' + qte(R.reste) + ' h à faire</td></tr>';
+    h += '<tr class="total"><td colspan="3">Total</td><td class="num">' + qte(R.prevu) + ' h</td><td></td><td colspan="2">' + qte(R.realise) + ' h réalisées · ' + qte(R.reste) + ' h à faire</td></tr>';
     h += '</tbody></table></div>';
   }
   h += '</div>';
@@ -5385,7 +5404,8 @@ function pageClasseProg(cl){
       var m = moisDe(s.jour);
       if(m !== moisVu){ moisVu = m; h += '<tr class="pg-mois"><td colspan="5">' + esc(moisTitre(m)) + '</td></tr>'; }
       var prochaine = R.prochaine === s, mp = s.prevu && R.parM[s.prevu] ? R.parM[s.prevu].m : null;
-      var premier = s.passee ? "Séance faite (contenu non précisé)" : "Automatique : " + (mp ? (mp.comp ? mp.comp + " · " : "") + mp.titre : "marge libre");
+      var md = s.deduit && R.parM[s.deduit] ? R.parM[s.deduit].m : null;
+      var premier = s.passee ? "Faite" + (md ? ", d’après le programme : " + (md.comp ? md.comp + " · " : "") + md.titre : " (contenu non précisé)") : "Automatique : " + (mp ? (mp.comp ? mp.comp + " · " : "") + mp.titre : "marge libre");
       h += '<tr class="' + (s.passee ? "pg-passee" : "") + (prochaine ? " pg-prochaine" : "") + '"><td class="num">' + s.num + '</td>' +
         '<td style="white-space:nowrap">' + esc(premiereMaj(jourCourt(s.jour))) + ' <span class="muet">' + esc(creneauTexte(s.k)) + '</span>' + (prochaine ? ' <span class="st st-envoyee">Prochaine</span>' : '') + '</td>' +
         '<td class="num">' + qte(s.h) + ' h</td>' +
@@ -5642,8 +5662,8 @@ function diaposProg(cl, R){
   // 1. couverture
   L.push({couv: true, h: '<div class="dp-couv"><div class="dp-g"><img class="dp-logo" src="' + DATA.logo + '" alt="BF Conseil"><div><div class="dp-kick">Progression pédagogique</div>' +
     '<h1 class="dp-h1">' + esc(cl.nom) + '</h1><p class="dp-sous">Point du ' + esc(jourLong(ref).toLowerCase()) + '</p></div></div>' +
-    '<div class="dp-d"><div class="dp-kick">Le programme</div><div class="dp-grand">' + nombre(R.pct * 100, 0) + '<small> %</small></div><p class="dp-txt">est déjà fait</p>' +
-    '<div class="dp-jauge"><i style="width:' + Math.min(100, R.pct * 100).toFixed(1) + '%"></i></div><p class="dp-petit">' + qte(R.fait) + ' h faites sur ' + qte(R.prevu) + ' h</p></div></div>'});
+    '<div class="dp-d"><div class="dp-kick">Le programme</div><div class="dp-grand">' + nombre(R.pct * 100, 0) + '<small> %</small></div><p class="dp-txt">du programme est bouclé</p>' +
+    '<div class="dp-jauge"><i style="width:' + Math.min(100, R.pct * 100).toFixed(1) + '%"></i></div><p class="dp-petit">' + qte(R.realise) + ' h de cours réalisées sur ' + qte(R.prevu) + ' h prévues</p></div></div>'});
   // 2. les compétences
   if(R.comps.length) decouper(R.comps, 5).forEach(function(part, i, tout){
     L.push({h: '<div class="dp-kick">Où en est-on ?</div><h2 class="dp-h2">Les compétences' + (tout.length > 1 ? ' <small>' + (i + 1) + ' / ' + tout.length + '</small>' : '') + '</h2><div class="dp-liste">' + part.map(function(c){
@@ -5654,7 +5674,7 @@ function diaposProg(cl, R){
   // 3. le programme, sous-module par sous-module
   if(R.M.length) decouper(R.M, 10).forEach(function(part, i, tout){
     L.push({h: '<div class="dp-kick">Le programme</div><h2 class="dp-h2">Ce qui est fait, ce qui vient' + (tout.length > 1 ? ' <small>' + (i + 1) + ' / ' + tout.length + '</small>' : '') + '</h2><div class="dp-liste">' + part.map(function(x){
-      var quand = x.etat === "fait" ? "Fait" : x.debut ? (x.etat === "encours" && x.fait > 0 ? "Suite le " : "À partir du ") + jourMoyen(x.debut) : (x.etat === "encours" ? "En cours" : "À venir");
+      var quand = x.etat === "fait" ? "Fait" : x.debut ? (x.etat === "encours" && (x.fait > 0 || x.realise > 0) ? "Suite le " : "À partir du ") + jourMoyen(x.debut) : (x.etat === "encours" ? "En cours" : "À venir");
       return '<div class="dp-mod ' + x.etat + '"><span class="dp-m"></span><span class="dp-mc">' + esc(x.m.comp) + '</span><span class="dp-mt">' + esc(x.m.titre) + '</span><span class="dp-mq">' + esc(quand) + '</span></div>';
     }).join("") + '</div>'});
   });
