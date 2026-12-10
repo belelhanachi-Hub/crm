@@ -236,6 +236,16 @@ table.rd-t tr.rd-gris td{color:var(--ink3)}
 .rd-d>summary h2::before{content:"+";display:inline-block;width:20px;font-weight:400}
 .rd-d[open]>summary h2::before{content:"-"}
 .rd-d>.g{padding:4px 22px 8px}
+/* Champ rempli automatiquement : fond vert pâle tant que rien n'est saisi */
+.champ .rd-auto{font-style:normal;font-size:11px;font-weight:700;padding:1px 7px;border-radius:10px;background:var(--okb);color:var(--ok);visibility:hidden}
+label:has(input[data-auto]:placeholder-shown:not([placeholder=""])) .rd-auto{visibility:visible}
+input[data-auto]:placeholder-shown:not([placeholder=""]){background:var(--okb)}
+input[data-auto]::placeholder{color:var(--ink2);opacity:1}
+.rd-bas{align-self:end;margin-bottom:14px}
+.rd-dpes{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+.rd-dpes .btn{justify-content:flex-start;text-align:left;font-weight:400}
+.rd-voir{margin-bottom:14px}
+.rd-voir>summary{cursor:pointer;padding:10px 0;font-size:15px}
 
 </style>
 </head>
@@ -911,7 +921,7 @@ var minuterieSauv = null, PDF_COURANT = null;
 function valeur(chemin){ var v = lireChemin(ETAT.doc, chemin); return v == null ? "" : v; }
 function champ(lib, chemin, o){
   o = o || {};
-  var v = valeur(chemin), cls = "champ " + (o.cls || "c12"), attrs = ' data-k="' + chemin + '"' + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : "");
+  var v = valeur(chemin), cls = "champ " + (o.cls || "c12"), attrs = ' data-k="' + chemin + '"' + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : "") + (o.attrs || "");
   var manque = o.oblig && !plein(v) ? " manque" : "", input;
   if(o.type === "textarea") input = '<textarea class="in' + manque + '" rows="' + (o.lignes || 3) + '"' + attrs + '>' + esc(v) + '</textarea>';
   else if(o.type === "select") input = '<select class="in' + manque + '"' + attrs + '>' + o.options.map(function(x){
@@ -2611,6 +2621,30 @@ var RD_REGLES = [
     {k: "securiteImmo", lib: "Contribution de sécurité immobilière", v: 0.1, u: "%", src: "Taux légal"},
     {k: "formalites", lib: "Formalités et débours du notaire", v: 1200, u: "€", src: "Estimation"}
   ]},
+  {groupe: "Taux de crédit (remplissage automatique)", liste: [
+    {k: "taux15", lib: "Taux du marché sur 15 ans, hors assurance", v: 3.59, u: "%", src: "Moyenne des courtiers, décembre 2026. Suit ensuite l'évolution publiée par la Banque centrale européenne"},
+    {k: "taux20", lib: "Taux du marché sur 20 ans, hors assurance", v: 3.8, u: "%", src: "Moyenne des courtiers, décembre 2026"},
+    {k: "taux25", lib: "Taux du marché sur 25 ans, hors assurance", v: 3.9, u: "%", src: "Moyenne des courtiers, décembre 2026"},
+    {k: "tauxSociete", lib: "Supplément si l'achat est en société (points)", v: 0.4, u: "%", src: "Écart entre sociétés et particuliers, Banque centrale européenne, octobre 2026"},
+    {k: "tauxAssurance", lib: "Assurance du crédit, par an", v: 0.38, u: "%", src: "Simulation bancaire de septembre 2026"},
+    {k: "fraisBanque", lib: "Frais de dossier et garantie", v: 1.5, u: "%", src: "Estimation, en part du prêt"}
+  ]},
+  {groupe: "Estimations automatiques", liste: [
+    {k: "plusMeuble", lib: "Supplément de loyer en meublé", v: 10, u: "%", src: "Estimation"},
+    {k: "provisionM2", lib: "Charges payées par le locataire, par m² et par mois", v: 1.2, u: "€", src: "Estimation"},
+    {k: "tfFixe", lib: "Taxe foncière : base par m², part fixe", v: 14, u: "€", src: "Calé sur quatre avis réels"},
+    {k: "tfLoyer", lib: "Taxe foncière : base par m², multiple du loyer au m²", v: 1.5, u: "fois", src: "Calé sur quatre avis réels"},
+    {k: "coproFixe", lib: "Copropriété : part fixe par an", v: 500, u: "€", src: "Calé sur trois copropriétés réelles"},
+    {k: "coproM2", lib: "Copropriété : part par m² et par an", v: 15, u: "€", src: "Calé sur trois copropriétés réelles"},
+    {k: "pnoApp", lib: "Assurance propriétaire, appartement", v: 123, u: "€", src: "Moyenne Meilleurtaux 2025"},
+    {k: "pnoMaison", lib: "Assurance propriétaire, maison", v: 242, u: "€", src: "Moyenne Meilleurtaux 2025"},
+    {k: "impayes", lib: "Impayés, part des loyers", v: 2, u: "%", src: "Estimation prudente"},
+    {k: "cfe", lib: "CFE si recettes de plus de 5 000 €", v: 250, u: "€", src: "Estimation de la cotisation minimum"},
+    {k: "travauxM2", lib: "Travaux d'énergie si DPE F ou G, par m²", v: 400, u: "€", src: "Estimation"},
+    {k: "mobilierM2", lib: "Mobilier meublé, par m²", v: 100, u: "€", src: "Estimation"},
+    {k: "mobilierSaisonM2", lib: "Mobilier saisonnier, par m²", v: 150, u: "€", src: "Estimation"},
+    {k: "saisonCoef", lib: "Prix d'une nuit, multiple du loyer par jour", v: 4.5, u: "fois", src: "Estimation large, à vérifier sur Airbnb"}
+  ]},
   {groupe: "Amortissement (meublé au réel)", liste: [
     {k: "terrain", lib: "Part du terrain, non amortissable", v: 15, u: "%", src: "Usage courant"},
     {k: "dureeBati", lib: "Durée d'amortissement du logement", v: 30, u: "ans", src: "Moyenne des composants"},
@@ -2643,11 +2677,14 @@ function rdRegles(perso){
   var r = {};
   RD_REGLES.forEach(function(g){ g.liste.forEach(function(x){ var p = perso ? lireNombre(perso[x.k]) : null; r[x.k] = p == null ? x.v : p; }); });
   r.plf = !!(perso && perso.plf);
+  r.tauxPerso = !!(perso && (plein(perso.taux15) || plein(perso.taux20) || plein(perso.taux25)));
+  r.dmtoPerso = !!(perso && plein(perso.dmto));
   return r;
 }
 function rdFoyerVide(){ return {revenus: "", loyerRP: "", autresCredits: "", tmi: "11", caf: ""}; }
 function rdBienVide(statut){
   return {id: uid("rd"), nom: "", statut: statut || "projet", detention: "nom_propre", usage: "meuble", classe: "Non", dpe: "", coproOk: "À vérifier", surface: "", dateAchat: "", bienId: "",
+    cp: "", insee: "", commune: "", adresse: "", type: "Appartement", pieces: "", marche: null,
     prix: "", neuf: "Non", notaire: "", agence: "", travaux: "", mobilier: "", fraisBanque: "", valeur: "", baseAmort: "",
     crd: "", mensualite: "", emprunt: "", taux: "", duree: "20", assurance: "",
     loyer: "", charges: "", vacance: "", impayes: "", gestion: "",
@@ -2711,7 +2748,7 @@ function rdCharges(b, rec){
 function rdNotaire(b, R){
   var p = Math.max(0, nb(b.prix)), saisi = String(b.notaire == null ? "" : b.notaire).trim() !== "", o = {saisi: saisi, droits: 0, notaire: 0, formalites: 0, auto: 0};
   if(p > 0){
-    var t = rdPct(R.dmto), h = 0, bas = 0;
+    var t = rdPct((!R.dmtoPerso && RD_DMTO[rdDepartement(b)]) || R.dmto), h = 0, bas = 0;
     o.droits = b.neuf === "Oui" ? p * rdPct(R.dmtoNeuf) : p * (t + rdPct(R.dmtoCommune)) + p * t * 0.0237;
     [[6500, 3.87], [17000, 1.596], [60000, 1.064], [Infinity, 0.799]].forEach(function(x){ h += Math.max(0, Math.min(p, x[0]) - bas) * x[1] / 100; bas = x[0]; });
     o.notaire = h * 1.2;
@@ -2992,6 +3029,216 @@ function rdAvisBanque(b, doc, ctx, r){
   return o;
 }
 
+/* ---- 10_rendement_marche.js ---- */
+/* =====================================================================
+   RENDEMENT LOCATIF : remplissage automatique (données publiques, estimations, lecture d'annonce)
+   Principe : un champ laissé vide est estimé, un montant saisi l'emporte toujours.
+   Seuls le code postal et le code de la commune partent vers les sites publics (et l'adresse, si on cherche le DPE).
+   ===================================================================== */
+var RD_TABULAR = "https://tabular-api.data.gouv.fr/api/resources/";
+var RD_SOURCES = {loyer12: "14a1fe11-b2d1-49b3-9f6b-83d12df9482c", loyer3: "5e3b28a4-cf56-43a3-ae79-43cceeb27f8c", loyerMai: "129f764d-b613-44e4-952c-5ff50a8c9b73", prix: "851d342f-9c96-41c1-924a-11a7a7aae8a6", zone: "efe71da1-15f8-4526-bcb8-5b9a9419c58c"};
+/* Départements qui ont gardé un taux réduit de droits de mutation (barème au 1er juin 2026) */
+var RD_DMTO = {"05": 4.5, "06": 4.5, "07": 4.5, "16": 4.5, "26": 4.5, "36": 3.8, "48": 4.5, "60": 4.5, "65": 4.5, "71": 4.5, "971": 4.5, "976": 4.5};
+/* Encadrement des loyers, prolongé jusqu'en novembre 2028 (loi du 21 novembre 2026) */
+var RD_ENCADRE = ["75056", "59350", "69123", "69266", "33063", "34172", "93001", "93027", "93031", "93039", "93066", "93070", "93072", "93079", "93006", "93008", "93010", "93045", "93048", "93053", "93055", "93061", "93063"], RD_ENCADRE_EPCI = ["200040715", "200067106"];
+var RD_REFERENCE_BCE = "2026-12";        // mois des taux de départ : seule l'évolution après ce mois est ajoutée
+
+/* ---------- Lecture des données publiques ---------- */
+async function rdLire(url, texte, ms){
+  var c = new AbortController(), t = setTimeout(function(){ c.abort(); }, ms || 25000);
+  try{
+    var r = await fetch(url, {signal: c.signal, credentials: "omit", referrerPolicy: "no-referrer"});
+    if(!r.ok) throw new Error("Réponse " + r.status);
+    return await (texte ? r.text() : r.json());
+  } finally { clearTimeout(t); }
+}
+function rdCpOk(cp){ return /^\d{5}$/.test(String(cp || "").trim()); }
+function rdDepartement(b){
+  var d = (b.marche && b.marche.dep) || (rdCpOk(b.cp) ? String(b.cp).trim().slice(0, 2) : "");
+  return d === "97" ? String(b.cp).trim().slice(0, 3) : d;
+}
+/* Les arrondissements de Paris, Lyon et Marseille ont leurs loyers et leurs prix, mais l'impôt local est celui de la ville */
+function rdVilleMere(code){ return /^751/.test(code) ? "75056" : /^6938/.test(code) ? "69123" : /^132/.test(code) ? "13055" : code; }
+async function rdCommunes(cp){
+  var l = await rdLire("https://geo.api.gouv.fr/communes?codePostal=" + encodeURIComponent(cp) + "&fields=nom,code,codeDepartement,population&type=arrondissement-municipal,commune-actuelle");
+  var arr = l.filter(function(x){ return rdVilleMere(x.code) !== x.code; });
+  return (arr.length ? arr : l).sort(function(x, y){ return (y.population || 0) - (x.population || 0); }).map(function(x){ return {code: x.code, nom: x.nom, dep: x.codeDepartement}; });
+}
+async function rdLireMarche(code, nom, dep){
+  var ville = rdVilleMere(code), m = {code: code, nom: nom, dep: dep, date: aujourdhui()}, ok = 0;
+  var tab = async function(cle, colonne, c){ var d = await rdLire(RD_TABULAR + RD_SOURCES[cle] + "/data/?" + colonne + "__exact=" + c); ok++; return d.data && d.data[0]; };
+  var loyer = async function(cle){ var x = await tab(cle, "INSEE_C", code); if(x && x.loypredm2) m[cle] = Math.round(x.loypredm2 * 100) / 100; };
+  await Promise.allSettled([loyer("loyer12"), loyer("loyer3"), loyer("loyerMai"),
+    (async function(){ var x = await tab("prix", "code_geo", code); if(x){ m.prixApp = x.med_prix_m2_whole_appartement; m.prixMai = x.med_prix_m2_whole_maison; } })(),
+    (async function(){ var x = await tab("zone", "CODGEO25", ville); if(x){ m.zone = String(x["Zonage TLV post décret 22/12/2025"] || "").slice(0, 1); m.epci = x["Libellé EPCI"]; } })(),
+    (async function(){
+      var d = await rdLire("https://data.economie.gouv.fr/api/explore/v2.1/catalog/datasets/fiscalite-locale-des-particuliers/records?where=" + encodeURIComponent('insee_com="' + ville + '"') + "&order_by=" + encodeURIComponent("exercice desc") + "&limit=1"); ok++;
+      var x = d.results && d.results[0]; if(x){ m.tfb = x.taux_global_tfb; m.teom = x.taux_plein_teom; m.anneeTf = x.exercice; }
+    })()]);
+  if(!ok) throw new Error("Aucune donnée reçue");
+  m.complet = ok === 6;
+  return m;
+}
+/* Évolution des taux depuis le mois de référence, publiée chaque mois par la Banque centrale européenne */
+function rdSerieBce(csv){
+  var o = {};
+  String(csv).split(/\r?\n/).slice(1).forEach(function(l){ var c = l.split(","); if(/^\d{4}-\d{2}$/.test(c[11]) && c[12] !== "" && isFinite(+c[12])) o[c[11]] = +c[12]; });
+  return o;
+}
+function rdEcartBce(o){
+  var dernier = Object.keys(o).sort().pop();
+  return {mois: dernier || "", ecart: dernier && dernier > RD_REFERENCE_BCE && o[RD_REFERENCE_BCE] != null ? Math.round((o[dernier] - o[RD_REFERENCE_BCE]) * 100) / 100 : 0};
+}
+async function rdLireTaux(){
+  var u = function(s){ return rdLire("https://data-api.ecb.europa.eu/service/data/MIR/" + s + "?startPeriod=2026-10&format=csvdata", true, 60000).then(function(t){ return rdEcartBce(rdSerieBce(t)); }); };
+  // Ce site répond parfois mal : une seule des deux séries (particuliers, sociétés) suffit, elles évoluent ensemble
+  var r = (await Promise.allSettled([u("M.FR.B.A2C.P.R.A.2250.EUR.N"), u("M.FR.B.A2A.P.R.2.2240.EUR.N")])).map(function(x){ return x.value; }), men = r[0] || r[1], soc = r[1] || r[0];
+  if(!men || !men.mois) throw new Error("Taux indisponibles");
+  return {maj: aujourdhui(), mois: men.mois, men: men.ecart, soc: soc.ecart};
+}
+async function rdLireDpe(adresse, cp){
+  var d = await rdLire("https://data.ademe.fr/data-fair/api/v1/datasets/dpe03existant/lines?size=20&q_mode=complete&qs=" + encodeURIComponent("code_postal_ban:" + cp) + "&q=" + encodeURIComponent(adresse) +
+    "&select=adresse_ban,complement_adresse_logement,etiquette_dpe,surface_habitable_logement,date_etablissement_dpe");
+  return (d.results || []).filter(function(x){ return /^[A-G]$/.test(x.etiquette_dpe || ""); });
+}
+
+/* ---------- Taux du crédit ---------- */
+function rdTauxAuto(duree, societe, R, tm){
+  var d = Math.max(5, Math.min(25, +duree || 20)), a = R.taux15, c = R.taux20, f = R.taux25;
+  var v = d <= 20 ? c - (c - a) * (20 - d) / 5 : c + (f - c) * (d - 20) / 5;
+  if(societe) v += R.tauxSociete;
+  if(tm && !R.tauxPerso) v += (societe ? tm.soc : tm.men) || 0;
+  return Math.round(v * 100) / 100;
+}
+
+/* ---------- Estimations ---------- */
+function rdLoyerM2(b){
+  var m = b.marche || {}, grand = nb(b.pieces) ? nb(b.pieces) >= 3 : nb(b.surface) >= 50;
+  return (b.type === "Maison" ? m.loyerMai : grand ? m.loyer3 : m.loyer12) || m.loyer12 || m.loyer3 || 0;
+}
+function rdPrixM2(b){ var m = b.marche || {}; return (b.type === "Maison" ? m.prixMai : m.prixApp) || 0; }
+/* Loyer de marché, charges comprises, par mois */
+function rdLoyerMarche(b, R){
+  var l = rdLoyerM2(b) * nb(b.surface); if(!l) return null;
+  var cc = l * (b.usage === "vide" ? 1 : 1 + rdPct(R.plusMeuble)), ch = Math.min(cc * 0.15, nb(b.surface) * (b.type === "Maison" ? 0.5 : R.provisionM2));
+  ch = Math.round(ch / 5) * 5;
+  return {total: cc, charges: ch, hc: Math.round((cc - ch) / 5) * 5};
+}
+function rdTaxeFonciere(b, R){
+  var m = b.marche || {}; if(!m.tfb || !nb(b.surface)) return 0;
+  var base = nb(b.surface) * (R.tfFixe + R.tfLoyer * (rdLoyerM2(b) || 12));
+  return Math.round(base * (m.tfb * 1.03 + (m.teom || 0) * 1.08) / 1000) * 10;
+}
+/* Ce qui peut être rempli. liste : {k: champ, lib, v: valeur, u: unité, src: origine, on: champ vide donc estimation utilisée} ; bien : logement complété */
+function rdEstimer(b, R, tm){
+  var l = [], e = Object.assign({}, b), m = b.marche || {}, S = nb(b.surface), maison = b.type === "Maison", tour = b.usage === "saisonnier", projet = b.statut !== "possede", lieu = m.nom || "";
+  var put = function(k, lib, v, u, src, dec){
+    if(v == null || !isFinite(v)) return;
+    var x = dec ? Math.round(v * 100) / 100 : Math.round(v), vide = !plein(b[k]);
+    l.push({k: k, lib: lib, v: x, u: u, dec: dec || 0, src: src, on: vide}); if(vide) e[k] = x;
+  };
+  var v = function(k){ return nb(e[k]); }, tf = rdTaxeFonciere(b, R);
+  // Logement possédé : on ne remplace rien d'autre, ses chiffres doivent rester les vrais
+  if(!projet){ if(tf) put("taxeFonciere", "Taxe foncière", tf, "€ par an", "Taux " + m.anneeTf + " à " + lieu + ", à 25 % près"); return {liste: l, bien: e}; }
+  if(S && rdPrixM2(b)) put("prix", "Prix d'achat", Math.round(S * rdPrixM2(b) / 1000) * 1000, "€", "Prix médian à " + lieu + " : " + nombre(rdPrixM2(b)) + " € du m²");
+  if(S){
+    if(b.dpe === "F" || b.dpe === "G") put("travaux", "Travaux d'énergie", Math.round(S * R.travauxM2 / 500) * 500, "€", "DPE " + b.dpe + " : environ " + R.travauxM2 + " € du m²");
+    if(b.usage !== "vide") put("mobilier", "Mobilier", Math.round(Math.max(tour ? 4000 : 2500, S * (tour ? R.mobilierSaisonM2 : R.mobilierM2)) / 100) * 100, "€", "Estimation selon la surface");
+  }
+  var lm = rdLoyerMarche(b, R);
+  if(!tour){
+    if(lm){
+      put("loyer", "Loyer hors charges", lm.hc, "€ par mois", "Loyers d'annonce 2025 à " + lieu + " : " + nombre(rdLoyerM2(b), 1) + " € du m² charges comprises" + (b.usage === "meuble" ? ", + " + R.plusMeuble + " % en meublé" : ""));
+      put("charges", "Charges du locataire", lm.charges, "€ par mois", "Estimation selon la surface");
+    }
+    put("vacance", "Mois vides", m.zone === "1" ? 0.5 : 1, "mois par an", m.zone === "1" ? "Zone tendue" : "Estimation prudente", 1);
+    put("impayes", "Impayés", R.impayes, "% des loyers", "Estimation prudente", 1);
+  } else {
+    put("nuits", "Nuitées louées", m.zone === "2" ? 130 : 110, "par an", (m.zone === "2" ? "Commune touristique. " : "") + "À vérifier sur Airbnb");
+    if(lm){
+      put("prixNuit", "Prix par nuit", Math.round(lm.total / 30 * R.saisonCoef), "€", "Estimation large, d'après le loyer. À vérifier sur Airbnb");
+      put("loyerRepli", "Loyer de repli", lm.hc, "€ par mois", "Loyers d'annonce 2025 à " + lieu);
+    }
+    if(S){
+      var men = Math.round((25 + S * 0.6) / 5) * 5;
+      put("menageFacture", "Ménage payé par le voyageur", men, "€ par séjour", "Estimation selon la surface"); put("menageCout", "Coût du ménage et du linge", men, "€ par séjour", "Estimation selon la surface");
+      put("fraisSaison", "Énergie, internet, consommables", Math.round((800 + S * 15) / 50) * 50, "€ par an", "Estimation selon la surface");
+    }
+  }
+  if(tf) put("taxeFonciere", "Taxe foncière", tf, "€ par an", "Taux " + m.anneeTf + " à " + lieu + ", à 25 % près");
+  if(maison) put("copro", "Copropriété", 0, "€ par an", "Maison"); else if(S) put("copro", "Copropriété", Math.round((R.coproFixe + S * R.coproM2) / 50) * 50, "€ par an", "Estimation selon la surface. Demandez les vrais appels");
+  put("pno", "Assurance propriétaire", maison ? R.pnoMaison : R.pnoApp, "€ par an", "Prix moyen 2025");
+  if(S) put("entretien", "Entretien", Math.round(S * (maison ? 15 : 10) / 10) * 10, "€ par an", (maison ? 15 : 10) + " € du m²");
+  if(b.usage !== "vide"){ var rec = rdRecettes(e).total; if(rec) put("cfe", "CFE", rec > 5000 ? R.cfe : 0, "€ par an", rec > 5000 ? "Cotisation minimum, estimation" : "Moins de 5 000 € de recettes : exonéré"); }
+  if(v("prix")){
+    var part = tour ? R.apportSaison : R.apportLong, ap = rdPct(part), fb = rdPct(R.fraisBanque);
+    var hors = rdCout(Object.assign({}, e, {fraisBanque: ""}), R), total = plein(b.fraisBanque) ? hors + nb(b.fraisBanque) : hors / (1 - fb * (1 - ap));
+    put("emprunt", "Montant emprunté", Math.floor(total * (1 - ap) / 500) * 500, "€", "Coût total moins " + part + " % d'apport");
+    put("fraisBanque", "Frais bancaires et garantie", Math.round(v("emprunt") * fb / 50) * 50, "€", nombre(R.fraisBanque, 1) + " % du prêt");
+    if(v("emprunt")){
+      var soc = rdSociete(b), du = nb(b.duree) || 20, suivi = tm && tm.mois > RD_REFERENCE_BCE && !R.tauxPerso;
+      put("taux", "Taux du crédit", rdTauxAuto(du, soc, R, tm), "%", "Marché sur " + nombre(du) + " ans, " + (suivi ? tm.mois.slice(5) + "/" + tm.mois.slice(0, 4) : "décembre 2026") + (soc ? ", + " + nombre(R.tauxSociete, 1) + " point en société" : ""), 2);
+      put("assurance", "Assurance du crédit", v("emprunt") * R.tauxAssurance / 1200, "€ par mois", nombre(R.tauxAssurance, 2) + " % du prêt par an", 2);
+    }
+  }
+  return {liste: l, bien: e};
+}
+/* Le document avec les champs vides remplis : c'est lui qui sert aux calculs */
+function rdDocComplet(doc){
+  var R = rdRegles(doc.regles);
+  return Object.assign({}, doc, {biens: (doc.biens || []).map(function(b){ return rdEstimer(b, R, doc.tauxMarche).bien; })});
+}
+/* Le logement face au marché de sa commune. b : logement complété, brut : logement tel que saisi */
+function rdMarchePoints(b, brut, R){
+  var m = b.marche, l = [], S = nb(b.surface); if(!m) return l;
+  var add = function(n, t){ l.push({n: n, t: t}); }, p2 = rdPrixM2(b), eu = function(x){ return nombre(Math.round(x)) + " €"; };
+  if(plein(brut.prix) && S && p2 && b.statut !== "possede"){
+    var p = nb(b.prix) / S, e = p / p2 - 1;
+    add(e <= 0.02 ? "ok" : e <= 0.12 ? "info" : "moyen", "<b>Prix :</b> " + nombre(p) + " € du m², contre " + nombre(p2) + " € en médiane à " + esc(m.nom) + (Math.abs(e) < 0.02 ? ", dans le marché." : ", soit " + nombre(Math.abs(e) * 100) + " % " + (e > 0 ? "plus cher." : "moins cher.")));
+  }
+  if(b.usage !== "saisonnier" && plein(brut.loyer)){
+    var lm = rdLoyerMarche(b, R), cc = nb(b.loyer) + nb(b.charges);
+    if(lm && cc){ var x = cc / lm.total - 1; add(Math.abs(x) < 0.08 ? "ok" : "info", "<b>Loyer :</b> " + eu(cc) + " charges comprises, contre environ " + eu(lm.total) + " sur le marché" + (Math.abs(x) < 0.08 ? "." : x > 0 ? " : il est au-dessus, vérifiez qu'il est tenable." : " : il est en dessous.")); }
+  }
+  var v = rdVilleMere(m.code);
+  if(RD_ENCADRE.indexOf(v) >= 0 || (m.zone === "1" && RD_ENCADRE_EPCI.indexOf(String(m.epci)) >= 0)) add("moyen", "<b>Encadrement des loyers :</b> il s'applique ici ou peut s'appliquer. Vérifiez le loyer maximum.");
+  if(m.zone === "1") add("info", "<b>Zone tendue :</b> le locataire part avec un mois de préavis, et le loyer ne peut pas être augmenté librement entre deux locataires.");
+  if(m.zone === "2") add("info", "<b>Commune touristique et tendue :</b> la mairie peut limiter la location saisonnière (changement d'usage, quota). Appelez-la avant d'acheter.");
+  return l;
+}
+
+/* ---------- Lecture du texte d'une annonce ---------- */
+function rdLireAnnonce(texte){
+  var t = String(texte || "").replace(/[   ]/g, " "), r = {}, M = "(\\d{1,3}(?:[ .]\\d{3})+|\\d+)(?:,\\d{1,2})?", m;
+  var num = function(s){ return +String(s).replace(/[ .]/g, ""); };
+  // Prix : premier montant plausible, hors prix au m², honoraires, charges et taxes
+  var re = new RegExp(M + "\\s*(?:€|euros?)(?!\\s*(?:\\/|par)\\s*(?:m²|m2|mois|an))", "gi"), prix = [];
+  while((m = re.exec(t))){ var av = ascii(t.slice(Math.max(0, m.index - 40), m.index)).toLowerCase(), n = num(m[1]); if(n >= 15000 && n < 20000000 && !/(honoraires? de|commission|estim|travaux)[^0-9]*$/.test(av)) prix.push({v: n, dit: /prix[^0-9]*$/.test(av)}); }
+  if(prix.length) r.prix = (prix.find(function(x){ return x.dit; }) || prix[0]).v;
+  // Surface : on écarte terrain, terrasse, jardin...
+  re = /(\d{1,3}(?:[.,]\d{1,2})?)\s*m(?:²|2)(?!\d)/gi; var surf = [];
+  while((m = re.exec(t))){
+    var a = ascii(t.slice(Math.max(0, m.index - 28), m.index)).toLowerCase(), z = ascii(t.slice(m.index + m[0].length, m.index + m[0].length + 22)).toLowerCase(), s = +m[1].replace(",", ".");
+    if(s >= 8 && s <= 400 && !/(terrain|jardin|terrasse|balcon|cave|garage|parcelle|loggia|sejour|salon|chambre|cuisine|parking|veranda)[^0-9.,;]*$/.test(a) && !/^(de |d )?(terrain|jardin|terrasse|balcon|cave|garage|parcelle|sejour|loggia)/.test(z)) surf.push({v: s, dit: /(habitable|carrez|surface)[^0-9]*$/.test(a) || /^(habitable|carrez|loi)/.test(z)});
+  }
+  if(surf.length) r.surface = (surf.find(function(x){ return x.dit; }) || surf[0]).v;
+  if((m = /(\d)\s*pi[eè]ces?(?![a-z])/i.exec(t)) || (m = /\b[TF]\s?([1-7])\b/.exec(t)) || (m = /\bP([2-7])\b/.exec(t))) r.pieces = +m[1]; else if(/\bstudio\b/i.test(t)) r.pieces = 1;
+  // Type : le premier mot rencontré
+  var iM = t.search(/\b(maison|villa|pavillon)\b/i), iA = t.search(/\b(appartement|studio|duplex|[TF][1-5])\b/i);
+  if(iM >= 0 || iA >= 0) r.type = iM >= 0 && (iA < 0 || iM < iA) ? "Maison" : "Appartement";
+  // Code postal : entre parenthèses ou suivi d'un nom de ville de préférence
+  re = /(^|[^\d])((?:0[1-9]|[1-8]\d|9[0-57])\d{3})(?=[^\d]|$)/g; var cps = [];
+  while((m = re.exec(t))){ var suite = t.slice(m.index + m[0].length, m.index + m[0].length + 8); if(!/^\s*(€|euro|km|m²|m2|,\d)/i.test(suite)) cps.push({v: m[2], bon: m[1] === "(" || /^\s*\)?\s*[A-ZÀ-Ý]/.test(suite)}); }
+  if(cps.length) r.cp = (cps.find(function(x){ return x.bon; }) || cps[0]).v;
+  if((m = /(?:DPE|[Cc]lasse [ÉEée]nerg\S*|[Dd]iagnostic de performance [ée]nerg\S*|[Cc]onsommation [ée]nerg\S*|[ÉEée]tiquette [ée]nerg\S*)\s*(?:\([^)]*\))?\s*:?\s*(?:[Cc]lasse\S*|[Nn]ote)?\s*:?\s*([A-G])(?![A-Za-zÀ-ÿ'])/.exec(t))) r.dpe = m[1];
+  var periode = function(v, suite, seuil){ suite = ascii(suite).toLowerCase(); return /^(par )?mois|^mensuel/.test(suite) ? v * 12 : /^(par )?trimestre/.test(suite) ? v * 4 : /^(par )?an/.test(suite) ? v : v < seuil ? v * 12 : v; };
+  if((m = new RegExp("(?:charges?\\s+(?:annuelles?\\s+|courantes?\\s+|mensuelles?\\s+)*(?:de\\s+)?(?:la\\s+)?(?:copropri[ée]t[ée]|copro)|charges?\\s+(?:annuelles?|courantes?|pr[ée]visionnelles?|mensuelles?)|budget pr[ée]visionnel)[^\\d€]{0,60}" + M + "\\s*(?:€|euros?)\\s*\\/?([^\\n]{0,14})", "i").exec(t))) r.copro = /mensuelle/i.test(m[0]) && num(m[1]) < 800 ? num(m[1]) * 12 : periode(num(m[1]), m[2], 250);
+  if((m = new RegExp("(?:taxes?\\s+fonci[èe]res?|\\bTF\\b)[^\\d€]{0,40}" + M + "\\s*(?:€|euros?)", "i").exec(t))) r.taxeFonciere = num(m[1]);
+  if((m = new RegExp("(?:\\blou[ée]e?s?\\b|\\blou[ée](?=\\s)|loyers?)[^\\d€]{0,40}" + M + "\\s*(?:€|euros?)", "i").exec(t))){ var ly = num(m[1]); if(ly >= 150 && ly <= 5000) r.loyer = ly; }
+  if(/\bVEFA\b|programme neuf|logement neuf|appartement neuf/i.test(t)) r.neuf = "Oui";
+  return r;
+}
+
 /* ---- 11_rendement.js ---- */
 /* =====================================================================
    RENDEMENT LOCATIF : écrans (mes rendements, un logement, ma situation, règles)
@@ -3002,6 +3249,13 @@ async function rdCharger(){
   RD = (await lireDoc(ID_RENDEMENT)) || {id: ID_RENDEMENT, type: "rendement", cree: new Date().toISOString()};
   RD.foyer = Object.assign(rdFoyerVide(), RD.foyer || {}); RD.regles = RD.regles || {};
   RD.biens = (RD.biens || []).map(function(b){ return Object.assign(rdBienVide(b.statut), b); });
+}
+/* Recherche les taux du jour au plus une fois par semaine ; sans connexion, on garde les derniers connus */
+var RD_TAUX_ESSAI = false;
+async function rdTauxJour(){
+  if(RD_TAUX_ESSAI || (RD.tauxMarche && joursEntre(RD.tauxMarche.maj, aujourdhui()) < 7)) return;
+  RD_TAUX_ESSAI = true;
+  try{ var t = await rdLireTaux(); RD.tauxMarche = t; await rdSauver(); var b = rdCourant(); if(b) rdMajAuto(b); }catch(e){}
 }
 function rdSauver(){ RD.modifie = new Date().toISOString(); return ecrireDoc(RD); }
 function rdPc(v, dec){ return nombre((+v || 0) * 100, dec == null ? 1 : dec) + " %"; }
@@ -3018,7 +3272,7 @@ var RD_DETENTIONS = [{v: "nom_propre", t: "En nom propre"}, {v: "sarl_ir", t: "S
 function rdNomUsage(b){ return (RD_USAGES.find(function(x){ return x.v === b.usage; }) || {}).t + (b.detention === "sarl_ir" ? " · SARL" : b.detention === "is" ? " · Société IS" : ""); }
 
 async function routeRendement(h){
-  await rdCharger();
+  await rdCharger(); rdTauxJour();
   if(h[1] === "situation") return ecranRdSituation();
   if(h[1] === "regles") return ecranRdRegles();
   if(h[1]) return ecranRdBien(h[1]);
@@ -3031,7 +3285,7 @@ function rdMenu(on){
 
 /* ---------- Mes rendements ---------- */
 function ecranRdAccueil(){
-  var t = rdPatrimoine(RD), e = rdEndettement(RD.biens, t.ctx.foyer, t.ctx.R, null), deja = {};
+  var doc = rdDocComplet(RD), t = rdPatrimoine(doc), e = rdEndettement(doc.biens, t.ctx.foyer, t.ctx.R, null), deja = {};
   RD.biens.forEach(function(b){ if(b.bienId) deja[b.bienId] = 1; });
   var aCreer = REGLAGES.biens.filter(function(b){ return !deja[b.id]; });
   ETAT.doc = RD; ETAT.sauver = rdSauver;
@@ -3058,7 +3312,7 @@ async function rdCreer(b){ RD.biens.push(b); await rdSauver(); location.hash = "
 ACTIONS.rdNouveau = function(el){ var b = rdBienVide(el.dataset.statut); b.nom = b.statut === "possede" ? "Nouveau logement" : "Nouveau projet"; rdCreer(b); };
 ACTIONS.rdDepuis = function(el){
   var s = REGLAGES.biens.find(function(x){ return x.id === el.dataset.id; }); if(!s) return;
-  rdCreer(Object.assign(rdBienVide("possede"), {nom: s.nom || "Logement", bienId: s.id, usage: s.typeLocation === "Vide" ? "vide" : "meuble", surface: s.surface || "", dpe: s.dpeClasse || "", loyer: s.loyer || "", charges: s.charges || ""}));
+  rdCreer(Object.assign(rdBienVide("possede"), {nom: s.nom || "Logement", bienId: s.id, cp: s.cp || "", commune: s.ville || "", adresse: s.adresse || "", pieces: s.pieces || "", usage: s.typeLocation === "Vide" ? "vide" : "meuble", surface: s.surface || "", dpe: s.dpeClasse || "", loyer: s.loyer || "", charges: s.charges || ""}));
 };
 ACTIONS.rdCopier = async function(){
   var b = rdCourant(); if(!b) return;
@@ -3081,9 +3335,9 @@ function rdCourant(){ var id = location.hash.split("/")[2]; return RD && RD.bien
 
 /* ---------- Un logement : résultats ---------- */
 function rdBlocPoints(titre, l){ return l.length ? '<div class="bloc"><h2>' + titre + '</h2>' + rdPoints(l) + '</div>' : ""; }
-function rdResultats(b){
-  var ctx = rdContexte(RD).pour(b), r = rdCalcul(b, ctx), tour = b.usage === "saisonnier", poss = b.statut === "possede";
-  if(!r.cout || !r.recettes.total) return '<div class="enc">Renseignez au moins le prix d\'achat et ' + (tour ? "les nuitées" : "le loyer") + ' ci-dessous : le résultat s\'affiche ici.</div>' + rdBlocPoints("La loi", rdAlertes(b, r, ctx));
+function rdResultats(brut){
+  var doc = rdDocComplet(RD), b = doc.biens.find(function(x){ return x.id === brut.id; }) || brut, ctx = rdContexte(doc).pour(b), r = rdCalcul(b, ctx), tour = b.usage === "saisonnier", poss = b.statut === "possede";
+  if(!r.cout || !r.recettes.total) return '<div class="enc">' + (poss ? 'Renseignez au moins le prix d\'achat et ' + (tour ? "les nuitées" : "le loyer") + ' ci-dessous' : 'Renseignez le code postal et la surface, ou collez une annonce') + ' : le résultat s\'affiche ici.</div>' + rdBlocPoints("La loi", rdAlertes(b, r, ctx));
   var p = rdProjection(b, ctx, r);
   var lig = function(lib, an, cl){ return '<tr class="' + (cl || "") + '"><td>' + lib + '</td><td class="num">' + rdSg(an / 12) + '</td><td class="num">' + rdSg(an) + '</td></tr>'; };
   var h = '<div class="rd-tuiles">' +
@@ -3091,6 +3345,8 @@ function rdResultats(b){
     rdTuile("Reste en poche", rdSg(r.cf / 12), "par mois, après crédit et impôt", rdCl(r.cf / 12)) +
     (poss ? rdTuile("Sur la valeur actuelle", rdPc(r.surValeur, 2), "net d'impôt, pour " + rdEu(r.valeur)) : rdTuile("Coût total", rdEu(r.cout), "dont apport " + rdEu(r.apport))) +
     rdTuile("Rendement sur " + p.horizon + " ans", p.tri == null ? "Non calculable" : rdPc(p.tri, 1), p.tri == null ? "apport nul ou perte totale" : "par an, revente comprise") + '</div>';
+  var flou = poss ? [] : (tour ? [["prix", "le prix d'achat"], ["nuits", "les nuitées"], ["prixNuit", "le prix par nuit"]] : [["prix", "le prix d'achat"], ["loyer", "le loyer"]]).filter(function(x){ return !plein(brut[x[0]]); }).map(function(x){ return x[1]; });
+  if(flou.length) h += '<div class="enc alerte"><b>Premier calcul :</b> l\'outil a estimé ' + flou.join(", ") + '. Saisissez les vrais montants dès que vous les avez.</div>';
   if(r.credit.erreur) h += '<div class="enc erreur">' + esc(r.credit.erreur) + '</div>';
   if(!poss && r.apport < 0) h += '<div class="enc alerte">Le prêt dépasse le coût total du projet.</div>';
   if(plein(b.note)) h += '<div class="enc alerte"><b>À confirmer :</b> ' + esc(b.note).replace(/\n/g, "<br>") + '</div>';
@@ -3110,12 +3366,13 @@ function rdResultats(b){
       return '<tr' + (x.possible ? "" : ' class="rd-gris"') + '><td><b>' + esc(x.nom) + '</b>' + (x.motif ? '<br><span class="muet">' + esc(x.motif) + '</span>' : x.amort ? '<br><span class="muet">dont ' + rdEu(x.amort) + ' d\'amortissement déduit</span>' : "") + '</td><td class="num">' + rdEu(x.base) + '</td><td class="num">' + rdEu(x.cout) + '</td><td>' + (x === r.regime ? '<span class="pastille ok">Retenu</span>' : "") + '</td></tr>';
     }).join("") + '</tbody></table></div>' +
     '<p class="aide" style="margin:10px 0 0">Coût : impôt à votre tranche de ' + esc(ctx.foyer.tmi) + ' %, prélèvements sociaux, et comptable au réel.</p></div>';
-  h += rdBlocComparer(b, ctx);
+  h += rdBlocComparer(b, ctx, brut);
   // Banque
   if(poss){
     var ret = rdLoyerRetenu(b, ctx.R);
     h += '<div class="bloc"><h2>Vu par la banque</h2><p>Pour un prochain crédit, une banque retient environ <b>' + rdEu(ret.v) + ' par mois</b> sur ce logement (' + esc(ret.methodes.filter(function(x){ return x.on; }).map(function(x){ return x.lib; }).join("")) + '), face à <b>' + rdEu(r.credit.mens) + '</b> de mensualité.' + (r.credit.mois ? ' Crédit soldé dans ' + nombre(r.credit.mois / 12, 1) + ' ans.' : "") + '</p></div>';
   } else h += rdBlocBanque(b, ctx, r);
+  h += rdBlocPoints("Le marché" + (b.marche ? " à " + esc(b.marche.nom) : ""), rdMarchePoints(b, brut, ctx.R));
   h += rdBlocPoints("La loi", rdAlertes(b, r, ctx));
   // Dans le temps
   h += '<div class="bloc"><h2>Dans le temps</h2><div class="rd-large"><table class="t rd-t"><thead><tr><th>Année</th><th class="num">Reste par an</th><th class="num">Crédit restant</th><th class="num">Valeur</th><th class="num">Valeur, moins crédit, plus trésorerie</th></tr></thead><tbody>' +
@@ -3125,7 +3382,7 @@ function rdResultats(b){
   return h;
 }
 function rdBlocBanque(b, ctx, r){
-  var av = rdAvisBanque(b, RD, ctx, r), rt = rdLoyerRetenu(b, ctx.R), seuil = rdNuitsEquilibre(b, ctx), pm = rdPrixMax(b, ctx), tour = b.usage === "saisonnier";
+  var av = rdAvisBanque(b, rdDocComplet(RD), ctx, r), rt = rdLoyerRetenu(b, ctx.R), seuil = rdNuitsEquilibre(b, ctx), pm = rdPrixMax(b, ctx), tour = b.usage === "saisonnier";
   var cle = function(t, v){ return '<p><span class="muet">' + t + '</span><b>' + v + '</b></p>'; };
   return '<div class="bloc"><div class="bloc-tete"><h2>L\'avis de la banque</h2><span class="pastille ' + (av.non ? "rd-rouge" : av.moyen ? "att" : "ok") + '">' + (av.non ? "Refus probable en l'état" : av.moyen ? "Défendable" : "Bon dossier") + '</span></div>' + rdPoints(av.liste) +
     (tour && rt.methodes.length ? '<h3 style="margin:16px 0 6px">Revenu que la banque peut retenir</h3><table class="t rd-t"><tbody>' + rt.methodes.map(function(x){ return '<tr><td>' + esc(x.lib) + (x.on ? ' <span class="pastille att">Le plus prudent</span>' : "") + '</td><td class="num">' + rdEu(x.v) + ' par mois</td></tr>'; }).join("") + '</tbody></table>' : "") +
@@ -3133,19 +3390,23 @@ function rdBlocBanque(b, ctx, r){
     (pm != null ? cle("Prix d'achat maximum pour s'autofinancer", pm ? rdEu(pm) : "aucun") : "") + cle("Mensualité, assurance comprise", rdEu(r.credit.mens)) + '</div></div>';
 }
 /* Même logement, trois façons de le louer */
-function rdBlocComparer(b, ctx){
-  var long = nb(b.loyer) || nb(b.loyerRepli), saison = nb(b.nuits) && nb(b.prixNuit), cas = [];
+function rdBlocComparer(b, ctx, brut){
+  var cas = [], achat = {}, faire = function(u){
+    var x = Object.assign({}, brut, achat, {usage: u, regime: "auto"});
+    if(u !== "saisonnier" && !nb(brut.loyer) && nb(brut.loyerRepli)){ x.loyer = brut.loyerRepli; x.charges = ""; }
+    return rdEff(x);
+  };
+  if(b.statut !== "possede") ["prix", "travaux", "mobilier", "fraisBanque", "emprunt", "taux", "assurance"].forEach(function(k){ achat[k] = b[k]; });   // même achat, même crédit
+  var zone = b.marche && b.marche.zone, mb = faire("meuble"), sa = faire("saisonnier"), long = nb(mb.loyer), dit = nb(brut.nuits) && nb(brut.prixNuit), saison = nb(sa.nuits) && nb(sa.prixNuit) && (dit || b.usage === "saisonnier" || zone === "1" || zone === "2");
   if(rdSociete(b) && !saison) return "";
   if(long){
-    if(!rdSociete(b)) cas.push(["vide", "Vide"]);
-    cas.push(["meuble", rdSociete(b) ? "Longue durée" : "Meublé"]);
+    if(!rdSociete(b)) cas.push(["vide", "Vide", faire("vide")]);
+    cas.push(["meuble", rdSociete(b) ? "Longue durée" : "Meublé", mb]);
   }
-  if(saison) cas.push(["saisonnier", "Saisonnier"]);
+  if(saison) cas.push(["saisonnier", "Saisonnier", sa]);
   if(cas.length < 2) return "";
   var col = cas.map(function(c){
-    var x = Object.assign({}, b, {usage: c[0], regime: "auto"});
-    if(c[0] !== "saisonnier" && !nb(b.loyer)){ x.loyer = b.loyerRepli; x.charges = ""; }
-    return {nom: c[1], k: c[0], r: rdCalcul(x, ctx), banque: rdLoyerRetenu(x, ctx.R).v};
+    return {nom: c[1], k: c[0], r: rdCalcul(c[2], ctx), banque: rdLoyerRetenu(c[2], ctx.R).v};
   });
   var best = col.slice().sort(function(x, y){ return y.r.cf - x.r.cf; })[0];
   var lg = function(t, f, g){ return '<tr' + (g ? ' class="rd-total"' : "") + '><td>' + t + '</td>' + col.map(function(c){ return '<td class="num">' + f(c) + '</td>'; }).join("") + '</tr>'; };
@@ -3153,13 +3414,14 @@ function rdBlocComparer(b, ctx){
     lg("Recettes par an", function(c){ return rdEu(c.r.recettes.total); }) + lg("Charges", function(c){ return rdEu(c.r.charges.total); }) + lg("Impôt et comptable", function(c){ return rdEu(c.r.impot + c.r.fraisReel); }) +
     lg("Régime", function(c){ return esc(c.r.regime.nom); }) + lg("Rendement net d'impôt", function(c){ return rdPc(c.r.netNet, 2); }) + lg("Retenu par la banque, par mois", function(c){ return rdEu(c.banque); }) +
     lg("Reste en poche par mois", function(c){ return '<b class="' + rdCl(c.r.cf / 12) + '">' + rdSg(c.r.cf / 12) + '</b>' + (c === best ? ' <span class="pastille ok">Le mieux</span>' : ""); }, true) + '</tbody></table></div>' +
-    (long ? '<p class="aide" style="margin:10px 0 0">' + (rdSociete(b) ? "" : "Vide et meublé sont comparés au même loyer. Un meublé se loue souvent un peu plus cher.") + (saison ? "" : " Pour ajouter le saisonnier, remplissez la partie « Location saisonnière ».") + '</p>' : "") + '</div>';
+    (long ? '<p class="aide" style="margin:10px 0 0">' + (rdSociete(b) ? "" : plein(brut.loyer) || plein(brut.loyerRepli) ? "Vide et meublé sont comparés au même loyer. Un meublé se loue souvent un peu plus cher." : "Loyers estimés d'après le marché.") + (saison ? (dit ? "" : " Le saisonnier est une estimation large : vérifiez les prix et les nuitées sur Airbnb.") : " Pour ajouter le saisonnier, remplissez la partie « Location saisonnière ».") + '</p>' : "") + '</div>';
 }
 
 /* ---------- Frais de notaire automatiques ---------- */
-function rdNotairePh(b){ var o = rdNotaire(b, rdContexte(RD).R); return o.auto ? nombre(o.auto) : ""; }
+function rdEff(b){ return rdEstimer(b, rdRegles(RD.regles), RD.tauxMarche).bien; }
+function rdNotairePh(b){ var o = rdNotaire(rdEff(b), rdRegles(RD.regles)); return o.auto ? nombre(o.auto) : ""; }
 function rdNotaireTexte(b){
-  var o = rdNotaire(b, rdContexte(RD).R);
+  var o = rdNotaire(rdEff(b), rdRegles(RD.regles));
   if(!o.auto) return "Saisissez le prix : les frais de notaire se calculent tout seuls.";
   var det = "droits " + rdEu(o.droits) + ", notaire " + rdEu(o.notaire) + ", formalités " + rdEu(o.formalites);
   return o.saisi ? "Vous avez saisi <b>" + rdEu(o.v) + "</b>. Le calcul automatique donne <b>" + rdEu(o.auto) + "</b> (" + det + '). <button class="btn petit" data-act="rdNotaireAuto">Utiliser le calcul</button>'
@@ -3169,25 +3431,119 @@ function rdNotaireMaj(b){
   var z = $("rd-notaire"), i = document.querySelector('[data-k$=".notaire"]'), s = document.querySelector('details[data-rd="achat"] summary .muet');
   if(z) z.innerHTML = rdNotaireTexte(b);
   if(i) i.placeholder = rdNotairePh(b);
-  if(s) s.textContent = rdEu(rdCout(b, rdContexte(RD).R));
+  if(s) s.textContent = rdEu(rdCout(rdEff(b), rdRegles(RD.regles)));
 }
 ACTIONS.rdNotaireAuto = function(){ var b = rdCourant(); if(!b) return; b.notaire = ""; planifierSauvegarde(); ETAT.rendu(); };
 
+/* ---------- Remplissage automatique : écran ---------- */
+var RD_COMMUNES = {}, RD_ETAPE = "", RD_JETON = 0;
+function rdBienId(id){ return RD && RD.biens.find(function(x){ return x.id === id; }); }
+function rdCommuneOptions(b){
+  var l = (RD_COMMUNES[String(b.cp || "").trim()] || []).slice();
+  if(b.insee && !l.some(function(x){ return x.code === b.insee; })) l.unshift({code: b.insee, nom: b.commune});
+  return l.length ? l.map(function(x){ return {v: x.code, t: x.nom}; }) : [{v: "", t: "Tapez le code postal"}];
+}
+function rdAutoTexte(b){
+  if(RD_ETAPE) return '<div class="enc">' + esc(RD_ETAPE) + '</div>';
+  var l = rdEstimer(b, rdRegles(RD.regles), RD.tauxMarche).liste.filter(function(x){ return x.on; });
+  if(!b.marche) return b.statut === "possede" ? "" : '<div class="enc">Tapez le code postal et la surface : le prix, le loyer, la taxe foncière, les charges et le crédit se remplissent tout seuls.</div>';
+  if(!l.length) return '<div class="enc ok">Rien à estimer : vos montants sont tous saisis.</div>';
+  return '<details class="rd-voir"' + (RD_OUVERTS.voir ? " open" : "") + '><summary><b>' + l.length + (l.length > 1 ? " montants remplis" : " montant rempli") + ' pour vous</b>, voir le détail</summary><div class="rd-large"><table class="t rd-t"><thead><tr><th>Champ</th><th class="num">Montant</th></tr></thead><tbody>' + l.map(function(x){
+    return '<tr><td>' + x.lib + '<br><span class="muet">' + esc(x.src) + '</span></td><td class="num"><b>' + nombre(x.v, x.v % 1 ? x.dec : 0) + '</b> ' + x.u + '</td></tr>'; }).join("") + '</tbody></table></div><p class="aide" style="margin:10px 0 14px">Pour corriger, saisissez votre montant dans sa case plus bas : il remplace l\'estimation.</p></details>';
+}
+/* Met à jour l'affichage sans toucher aux champs en cours de saisie */
+function rdMajAuto(b){
+  var z = $("rd-res"), voir = document.querySelector(".rd-voir"); if(!z) return;
+  if(voir) RD_OUVERTS.voir = voir.open;
+  z.innerHTML = rdResultats(b);
+  var est = {}; rdEstimer(b, rdRegles(RD.regles), RD.tauxMarche).liste.forEach(function(x){ est[x.k] = x; });
+  document.querySelectorAll("[data-auto]").forEach(function(i){ var x = est[i.dataset.auto]; i.placeholder = x ? nombre(x.v, x.v % 1 ? x.dec : 0) : ""; });
+  if($("rd-auto")) $("rd-auto").innerHTML = rdAutoTexte(b);
+  var c = document.querySelector('select[data-k$=".insee"]');
+  if(c && document.activeElement !== c) c.innerHTML = rdCommuneOptions(b).map(function(x){ return '<option value="' + esc(x.v) + '"' + (x.v === b.insee ? " selected" : "") + '>' + esc(x.t) + '</option>'; }).join("");
+  var e = rdEff(b), res = function(k, t){ var s = document.querySelector("#rd-p-" + k + " summary .muet"); if(s) s.textContent = t; };
+  res("credit", rdEu(rdCredit(e).mens) + " par mois"); res("location", rdEu(nb(e.loyer) + nb(e.charges)) + " par mois"); res("auto", rdAutoResume(b));
+  rdNotaireMaj(b);
+}
+function rdNomAuto(b){
+  if((b.nom !== "Nouveau projet" && b.nom !== b.nomAuto) || !b.commune || !nb(b.surface)) return;
+  b.nom = (b.type === "Maison" ? "Maison" : nb(b.pieces) === 1 ? "Studio" : nb(b.pieces) ? "T" + nb(b.pieces) : "Appartement") + " " + b.commune + ", " + b.surface + " m²"; b.nomAuto = b.nom;
+  var t = document.querySelector("h1.p-titre"), i = document.querySelector('[data-k$=".nom"]'); if(t) t.textContent = b.nom; if(i) i.value = b.nom;
+}
+function rdAutoResume(b){ return [b.commune, plein(b.surface) ? b.surface + " m²" : "", b.dpe ? "DPE " + b.dpe : ""].filter(plein).join(" · "); }
+async function rdChercherCommune(id, texte){
+  var b = rdBienId(id), cp = b && String(b.cp).trim(), jeton = ++RD_JETON; if(!b || !rdCpOk(cp)) return;
+  RD_ETAPE = "Recherche de la commune et du marché..."; rdMajAuto(b);
+  try{
+    var l = RD_COMMUNES[cp] || await rdCommunes(cp); RD_COMMUNES[cp] = l; b = rdBienId(id); if(jeton !== RD_JETON) return;
+    if(!b || !l.length){ RD_ETAPE = ""; if(b) rdMajAuto(b); toast("Aucune commune pour ce code postal.", true); return; }
+    var norme = function(s){ return ascii(s).toLowerCase().replace(/[-']/g, " "); }, dit = norme((texte || "") + " " + (b.commune || ""));
+    var choix = l.find(function(x){ return x.code === b.insee; }) || l.slice().sort(function(x, y){ return y.nom.length - x.nom.length; }).find(function(x){ return (" " + dit + " ").indexOf(" " + norme(x.nom) + " ") >= 0; }) || l[0];
+    b.insee = choix.code; b.commune = choix.nom;
+    var m = await rdLireMarche(choix.code, choix.nom, choix.dep); if(jeton !== RD_JETON) return;
+    RD_ETAPE = ""; b = rdBienId(id); if(!b) return;
+    b.marche = m; rdNomAuto(b); if(ETAT.doc === RD) planifierSauvegarde(); rdMajAuto(b);
+  }catch(e){ if(jeton !== RD_JETON) return; RD_ETAPE = ""; b = rdBienId(id); if(b) rdMajAuto(b); toast("Données du marché indisponibles : vérifiez la connexion.", true); }
+}
+ACTIONS.rdAnnonce = function(){
+  var b = rdCourant(), z = $("rd-annonce"); if(!b || !z) return;
+  var t = z.value, r = rdLireAnnonce(t), noms = {prix: "prix", surface: "surface", pieces: "pièces", type: "type", cp: "code postal", dpe: "DPE", copro: "copropriété", taxeFonciere: "taxe foncière", loyer: "loyer", neuf: "neuf"}, k = Object.keys(r);
+  if(!k.length){ toast("Rien trouvé dans ce texte. Copiez toute l'annonce.", true); return; }
+  k.forEach(function(x){ b[x] = typeof r[x] === "number" ? String(r[x]).replace(".", ",") : r[x]; });
+  if(r.cp){ b.insee = ""; b.commune = ""; b.marche = null; RD_DERNIER = RD_AUTO_FAIT = b.id + b.cp; }
+  planifierSauvegarde(); RD_OUVERTS.auto = true; ETAT.rendu(); toast("Trouvé : " + k.map(function(x){ return noms[x]; }).join(", ") + ".");
+  if(r.cp) rdChercherCommune(b.id, t);
+};
+ACTIONS.rdDpe = async function(){
+  var b = rdCourant(), z = $("rd-dpe"); if(!b || !z) return;
+  if(!rdCpOk(b.cp) || !plein(b.adresse)){ toast("Il faut le code postal et l'adresse.", true); return; }
+  z.innerHTML = '<div class="enc">Recherche du DPE...</div>';
+  try{
+    var l = await rdLireDpe(b.adresse, String(b.cp).trim()), s = nb(b.surface); z = $("rd-dpe"); if(!z) return;
+    l.sort(function(x, y){ return (s ? Math.abs(x.surface_habitable_logement - s) - Math.abs(y.surface_habitable_logement - s) : 0) || String(y.date_etablissement_dpe).localeCompare(String(x.date_etablissement_dpe)); });
+    z.innerHTML = l.length ? '<p class="aide" style="margin:0 0 8px">Touchez le bon logement :</p><div class="rd-dpes">' + l.slice(0, 8).map(function(x){
+      return '<button class="btn petit" data-act="rdDpeChoisir" data-dpe="' + esc(x.etiquette_dpe) + '" data-surface="' + esc(x.surface_habitable_logement) + '"><b>DPE ' + esc(x.etiquette_dpe) + '</b><span>' + nombre(x.surface_habitable_logement) + ' m², ' + esc([x.adresse_ban, x.complement_adresse_logement].filter(plein).join(", ")) + ' (' + esc(String(x.date_etablissement_dpe || "").slice(0, 4)) + ')</span></button>'; }).join("") + '</div>'
+      : '<div class="enc">Aucun DPE trouvé à cette adresse. Essayez sans le numéro.</div>';
+  }catch(e){ if($("rd-dpe")) $("rd-dpe").innerHTML = '<div class="enc">Recherche impossible : vérifiez la connexion.</div>'; }
+};
+ACTIONS.rdDpeChoisir = function(el){
+  var b = rdCourant(); if(!b) return;
+  b.dpe = el.dataset.dpe; if(!nb(b.surface)) b.surface = String(Math.round(+el.dataset.surface || 0));
+  planifierSauvegarde(); ETAT.rendu(); toast("DPE " + b.dpe + " enregistré.");
+};
+function rdBlocAuto(b, p, n){
+  return rdPartie("auto", "Remplissage automatique", (b.statut === "possede" ? "" :
+      '<label class="champ c12"><span>Collez ici le texte d\'une annonce (Leboncoin, SeLoger...)</span><textarea class="in" id="rd-annonce" rows="3"></textarea></label><div class="c12" style="margin-bottom:16px"><button class="btn pri" data-act="rdAnnonce">Lire l\'annonce</button></div>') +
+    champ("Code postal", p + "cp", {cls: "c3", attrs: ' inputmode="numeric" maxlength="5"'}) + champ("Commune", p + "insee", {type: "select", options: rdCommuneOptions(b), cls: "c6"}) + champ("Type", p + "type", {type: "select", options: ["Appartement", "Maison"], cls: "c3"}) +
+    n("Surface (m²)", "surface", {cls: "c3"}) + n("Nombre de pièces", "pieces", {cls: "c3"}) + champ("Classe énergie du DPE", p + "dpe", {type: "select", options: ["", "A", "B", "C", "D", "E", "F", "G"], cls: "c6"}) +
+    (b.statut === "possede" ? "" : champ("Acheté par (change le taux du crédit et l\'impôt)", p + "detention", {type: "select", options: RD_DETENTIONS, cls: "c12"})) +
+    champ("Adresse, pour chercher le DPE sur le site public de l\'Ademe", p + "adresse", {cls: "c8", facultatif: true}) + '<div class="c4 rd-bas"><button class="btn" data-act="rdDpe">Chercher le DPE</button></div><div class="c12" id="rd-dpe"></div>' +
+    '<div class="c12" id="rd-auto">' + rdAutoTexte(b) + '</div>', esc(rdAutoResume(b)));
+}
+
 /* ---------- Un logement : saisie ---------- */
-var RD_OUVERTS = {};
+var RD_OUVERTS = {}, RD_DERNIER = "", RD_AUTO_FAIT = "";
 function rdPartie(cle, titre, contenu, resume){
-  return '<details class="bloc rd-d" data-rd="' + cle + '"' + (RD_OUVERTS[cle] ? " open" : "") + '><summary><h2>' + titre + '</h2><span class="muet">' + (resume || "") + '</span></summary><div class="g">' + contenu + '</div></details>';
+  return '<details class="bloc rd-d" id="rd-p-' + cle + '" data-rd="' + cle + '"' + (RD_OUVERTS[cle] ? " open" : "") + '><summary><h2>' + titre + '</h2><span class="muet">' + (resume || "") + '</span></summary><div class="g">' + contenu + '</div></details>';
 }
 function ecranRdBien(id){
   var i = RD.biens.findIndex(function(x){ return x.id === id; }), b = RD.biens[i]; if(!b){ location.hash = "#/rendement"; return; }
   var p = "biens." + i + ".", tour = b.usage === "saisonnier", poss = b.statut === "possede", ouiNon = ["Non", "Oui"];
-  var n = function(lib, k, o){ return champ(lib, p + k, Object.assign({type: "nombre", cls: "c4"}, o || {})); };
-  if(!nb(b.prix)) RD_OUVERTS = {bien: true, achat: true, credit: true, location: true, saison: tour, charges: true};
+  if(!plein(b.cp) && b.bienId){ var fiche = REGLAGES.biens.find(function(x){ return x.id === b.bienId; }); if(fiche && rdCpOk(fiche.cp)){ b.cp = fiche.cp; b.commune = fiche.ville || ""; } }
+  var est = {}, e = rdEff(b); rdEstimer(b, rdRegles(RD.regles), RD.tauxMarche).liste.forEach(function(x){ est[x.k] = x; });
+  var auto = /^(prix|travaux|mobilier|fraisBanque|emprunt|taux|assurance|loyer|charges|vacance|impayes|nuits|prixNuit|menageFacture|menageCout|fraisSaison|loyerRepli|taxeFonciere|copro|pno|entretien|cfe)$/;
+  var n = function(lib, k, o){
+    var a = auto.test(k) && (!poss || k === "taxeFonciere"), x = est[k];
+    return champ(lib + (a ? ' <i class="rd-auto">auto</i>' : ""), p + k, Object.assign({type: "nombre", cls: "c4"}, a ? {attrs: ' data-auto="' + k + '"', ph: x ? nombre(x.v, x.v % 1 ? x.dec : 0) : ""} : {}, o || {}));
+  };
+  if(!nb(b.prix)) RD_OUVERTS = poss ? {auto: true, bien: true, achat: true, credit: true, location: true, saison: tour, charges: true} : Object.assign(RD_OUVERTS, {auto: true});
   ETAT.doc = RD; ETAT.sauver = rdSauver;
   ETAT.rendu = function(){ var y = window.scrollY; ecranRdBien(id); window.scrollTo(0, y); };
-  ETAT.apres = function(k){
+  ETAT.apres = function(k, type){
     if(/\.(usage|statut|detention)$/.test(k)){ ETAT.rendu(); return; }
-    clearTimeout(ETAT.minut); ETAT.minut = setTimeout(function(){ var z = $("rd-res"); if(z) z.innerHTML = rdResultats(b); rdNotaireMaj(b); }, 200);
+    if(/\.cp$/.test(k) && rdCpOk(b.cp) && RD_DERNIER !== b.id + b.cp){ RD_DERNIER = RD_AUTO_FAIT = b.id + b.cp; b.insee = ""; b.commune = ""; b.marche = null; rdChercherCommune(b.id); return; }
+    if(/\.insee$/.test(k)){ if(!b.marche || b.marche.code !== b.insee){ b.marche = null; rdChercherCommune(b.id); } return; }
+    clearTimeout(ETAT.minut); ETAT.minut = setTimeout(function(){ rdMajAuto(b); if(type === "change" && b.marche) rdNomAuto(b); }, 200);
   };
   var longue = n("Loyer mensuel hors charges (€)", "loyer") + n("Charges payées par le locataire, par mois (€)", "charges") + n("Mois vides par an", "vacance") + n("Impayés (% des loyers)", "impayes") + n("Frais de gestion (% des loyers)", "gestion") +
     (b.bienId ? '<div class="c12" style="margin-bottom:14px"><button class="btn petit" data-act="rdLoyer">Reprendre le loyer des Paramètres</button></div>' : "");
@@ -3197,29 +3553,30 @@ function ecranRdBien(id){
     champ("Meublé de tourisme classé ?", p + "classe", {type: "select", options: ouiNon, cls: "c6"}) + champ("La copropriété autorise le saisonnier ?", p + "coproOk", {type: "select", options: ["À vérifier", "Oui", "Non"], cls: "c6"}) +
     '<p class="aide c12">Le loyer de repli est celui d\'un locataire à l\'année : la banque le regarde si la saison se passe mal.</p>';
   $("main").innerHTML = rdMenu("x") + '<p><a class="lien" href="#/rendement">Mes rendements</a></p><div class="p-tete"><div><h1 class="p-titre">' + esc(b.nom || "Logement") + '</h1><p class="p-sous" style="margin:0">' + esc(poss ? "Logement possédé" : "Projet d'achat") + ' · ' + esc(rdNomUsage(b)) + '</p></div>' + seg(p + "usage", RD_USAGES, "grand") + '</div>' +
-    '<div id="rd-res">' + rdResultats(b) + '</div>' +
+    (poss ? "" : rdBlocAuto(b, p, n)) + '<div id="rd-res">' + rdResultats(b) + '</div>' +
     '<h2 style="margin:26px 0 12px">Les chiffres de ce logement</h2>' +
     rdPartie("bien", "Le logement", champ("Nom", p + "nom", {cls: "c6"}) + champ("Situation", p + "statut", {type: "select", options: [{v: "possede", t: "Je le possède"}, {v: "projet", t: "Je veux l'acheter"}], cls: "c6"}) +
-      champ("Détenu par", p + "detention", {type: "select", options: RD_DETENTIONS, cls: "c6"}) + champ("Classe énergie du DPE", p + "dpe", {type: "select", options: ["", "A", "B", "C", "D", "E", "F", "G"], cls: "c3"}) + n("Surface (m²)", "surface", {cls: "c3"}) +
-      champ("Point à confirmer (affiché en haut)", p + "note", {type: "textarea", lignes: 2}), esc([b.surface ? b.surface + " m²" : "", b.dpe ? "DPE " + b.dpe : ""].filter(plein).join(" · "))) +
-    rdPartie("achat", "L'achat", n("Prix d'achat (€)", "prix") + n("Frais de notaire (€), calculés si vide", "notaire", {ph: rdNotairePh(b)}) + n("Frais d'agence en plus (€)", "agence") + n("Travaux (€)", "travaux") + n("Mobilier (€)", "mobilier") + n("Frais bancaires et garantie (€)", "fraisBanque") +
+      (poss ? champ("Détenu par", p + "detention", {type: "select", options: RD_DETENTIONS, cls: "c6"}) : "") +
+      champ("Point à confirmer (affiché en haut)", p + "note", {type: "textarea", lignes: 2})) + (poss ? rdBlocAuto(b, p, n) : "") +
+    rdPartie("achat", "L'achat", n("Prix d'achat (€)", "prix") + n('Frais de notaire (€) <i class="rd-auto">auto</i>', "notaire", {ph: rdNotairePh(b), attrs: ' data-auto="notaire"'}) + n("Frais d'agence en plus (€)", "agence") + n("Travaux (€)", "travaux") + n("Mobilier (€)", "mobilier") + n("Frais bancaires et garantie (€)", "fraisBanque") +
       '<div class="c12 enc" id="rd-notaire">' + rdNotaireTexte(b) + '</div>' + champ("Logement neuf ?", p + "neuf", {type: "select", options: ouiNon, cls: "c4"}) +
       n("Valeur actuelle estimée (€)", "valeur") + champ("Date d'achat", p + "dateAchat", {type: "date", cls: "c4"}) + n("Valeur à amortir si différente (€)", "baseAmort") +
-      '<p class="aide c12">Valeur à amortir : utile si le logement passe en meublé après des années. C\'est sa valeur à cette date.</p>', rdEu(rdCout(b, rdContexte(RD).R))) +
+      '<p class="aide c12">Valeur à amortir : utile si le logement passe en meublé après des années. C\'est sa valeur à cette date.</p>', rdEu(rdCout(e, rdRegles(RD.regles)))) +
     rdPartie("credit", "Le crédit", poss ? n("Capital restant dû (€)", "crd") + n("Mensualité, assurance comprise (€)", "mensualite") + n("dont assurance (€ par mois)", "assurance") + n("Taux (%)", "taux")
-      : n("Montant emprunté (€)", "emprunt") + n("Taux hors assurance (%)", "taux") + n("Durée (ans)", "duree") + n("Assurance (€ par mois)", "assurance"), rdEu(rdCredit(b).mens) + " par mois") +
-    (tour ? "" : rdPartie("location", "Le loyer", longue, rdEu(nb(b.loyer) + nb(b.charges)) + " par mois")) +
+      : n("Montant emprunté (€)", "emprunt") + n("Taux hors assurance (%)", "taux") + n("Durée (ans)", "duree") + n("Assurance (€ par mois)", "assurance"), rdEu(rdCredit(e).mens) + " par mois") +
+    (tour ? "" : rdPartie("location", "Le loyer", longue, rdEu(nb(e.loyer) + nb(e.charges)) + " par mois")) +
     rdPartie("saison", "Location saisonnière", saison, tour ? "" : "facultatif, pour comparer") +
     rdPartie("charges", "Les charges par an", n("Taxe foncière (€)", "taxeFonciere") + n("Copropriété, total appelé (€)", "copro") + n("Assurance propriétaire (€)", "pno") + n("Entretien et réparations (€)", "entretien") + n("CFE (€)", "cfe") + n("Autres (€)", "autres")) +
     rdPartie("fisc", "Régime fiscal et durée", champ("Régime", p + "regime", {type: "select", options: [{v: "auto", t: "Le plus avantageux"}].concat(rdRegimes(b).map(function(x){ return {v: x.k, t: x.nom}; })), cls: "c6"}) + n("Revente dans (ans)", "horizon", {cls: "c6"})) +
     (poss ? rdPartie("reel", "Loyers vraiment encaissés", (b.historique || []).map(function(x, k){ return champ("Année", p + "historique." + k + ".annee", {cls: "c3"}) + champ("Loyers et charges encaissés (€)", p + "historique." + k + ".loyers", {type: "nombre", cls: "c9"}); }).join("") + '<div class="c12" style="margin-bottom:14px"><button class="btn petit" data-act="rdAnnee">Ajouter une année</button></div>') : "") +
     '<div class="barre" style="margin-top:18px"><button class="btn" data-act="rdCopier">Dupliquer pour comparer</button><button class="btn danger" data-act="rdSupprimer">Supprimer</button></div>';
+  if(rdCpOk(b.cp) && RD_AUTO_FAIT !== b.id + b.cp && (!b.marche || !b.marche.complet || joursEntre(b.marche.date, aujourdhui()) > 90)){ RD_DERNIER = RD_AUTO_FAIT = b.id + b.cp; rdChercherCommune(b.id); }
   document.querySelectorAll("details.rd-d").forEach(function(d){ d.addEventListener("toggle", function(){ RD_OUVERTS[d.dataset.rd] = d.open; }); });
 }
 
 /* ---------- Ma situation : ce que regarde la banque ---------- */
 function rdCapacite(){
-  var ctx = rdContexte(RD), R = ctx.R, e = rdEndettement(RD.biens, ctx.foyer, R, null), tx = nb(ctx.foyer.tauxSimul) || 3.9, du = Math.min(R.hcsfDuree, nb(ctx.foyer.dureeSimul) || 25);
+  var doc = rdDocComplet(RD), ctx = rdContexte(doc), R = ctx.R, e = rdEndettement(doc.biens, ctx.foyer, R, null), du = Math.min(R.hcsfDuree, nb(ctx.foyer.dureeSimul) || 25), tx = nb(ctx.foyer.tauxSimul) || rdTauxAuto(du, false, R, RD.tauxMarche);
   if(!e.complet) return '<div class="enc">Renseignez vos revenus pour voir votre capacité d\'emprunt.</div>';
   return '<div class="rd-tuiles">' + rdTuile("Endettement actuel", rdPc(e.taux), "maximum " + R.hcsfTaux + " %", e.taux > rdPct(R.hcsfTaux) ? "rd-neg" : "rd-pos") +
     rdTuile("Mensualité encore possible", rdEu(e.mensMax), "hors loyer du prochain logement") + rdTuile("Emprunt possible", rdEu(Math.floor(rdCapital(e.mensMax, tx, du * 12) / 1000) * 1000), "sur " + nombre(du) + " ans à " + nombre(tx, 2) + " %, assurance à déduire") +
@@ -3234,7 +3591,7 @@ function ecranRdSituation(){
   $("main").innerHTML = rdMenu("situation") + '<h1 class="p-titre">Ma situation</h1><p class="p-sous">Ce que la banque regarde, et votre tranche d\'impôt.</p><div id="rd-cap">' + rdCapacite() + '</div>' +
     '<div class="bloc"><h2>Le foyer</h2><div class="g">' + champ("Revenus professionnels nets, par mois (€), sans les loyers", "foyer.revenus", {type: "nombre", cls: "c6"}) + champ("Loyer de votre résidence principale (€)", "foyer.loyerRP", {type: "nombre", cls: "c6"}) +
     champ("Autres crédits, par mois (€)", "foyer.autresCredits", {type: "nombre", cls: "c6"}) + champ("Tranche d'impôt (taux marginal de votre avis)", "foyer.tmi", {type: "select", options: ["0", "11", "30", "41", "45"].map(function(x){ return {v: x, t: x + " %"}; }), cls: "c6"}) +
-    champ("Taux pour la simulation (%)", "foyer.tauxSimul", {type: "nombre", cls: "c6", ph: "3,90"}) + champ("Durée pour la simulation (ans)", "foyer.dureeSimul", {type: "nombre", cls: "c6", ph: "25"}) + '</div></div>' +
+    champ("Taux pour la simulation (%), celui du marché si vide", "foyer.tauxSimul", {type: "nombre", cls: "c6", ph: nombre(rdTauxAuto(nb(RD.foyer.dureeSimul) || 25, false, rdRegles(RD.regles), RD.tauxMarche), 2)}) + champ("Durée pour la simulation (ans)", "foyer.dureeSimul", {type: "nombre", cls: "c6", ph: "25"}) + '</div></div>' +
     '<div class="bloc"><h2>Ma société</h2><div class="g">' + champ("Capacité d'autofinancement par an (€)", "foyer.caf", {type: "nombre", cls: "c6", aide: "Résultat + amortissements du dernier bilan."}) + '</div></div>';
 }
 
