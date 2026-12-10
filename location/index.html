@@ -2604,6 +2604,13 @@ var RD_REGLES = [
     {k: "tauxIs", lib: "Impôt sur les sociétés (taux réduit)", v: 15, u: "%", src: "Taux réduit, sous conditions"},
     {k: "socialSarl", lib: "SARL de famille : cotisations sur le bénéfice", v: 40, u: "%", src: "Estimation, à confirmer avec l'expert-comptable"}
   ]},
+  {groupe: "Frais de notaire", liste: [
+    {k: "dmto", lib: "Droits de mutation, part du département", v: 5, u: "%", src: "5 % presque partout (Rhône, Puy-de-Dôme, Hérault). 4,5 % dans les départements 05, 06, 07, 16, 26, 48, 60, 65, 71, 971 et 976 ; 3,8 % dans l'Indre. Barème au 1er juin 2026"},
+    {k: "dmtoCommune", lib: "Droits de mutation, part de la commune", v: 1.2, u: "%", src: "Taux légal"},
+    {k: "dmtoNeuf", lib: "Droits sur un logement neuf", v: 0.715, u: "%", src: "Taux réduit, logement neuf"},
+    {k: "securiteImmo", lib: "Contribution de sécurité immobilière", v: 0.1, u: "%", src: "Taux légal"},
+    {k: "formalites", lib: "Formalités et débours du notaire", v: 1200, u: "€", src: "Estimation"}
+  ]},
   {groupe: "Amortissement (meublé au réel)", liste: [
     {k: "terrain", lib: "Part du terrain, non amortissable", v: 15, u: "%", src: "Usage courant"},
     {k: "dureeBati", lib: "Durée d'amortissement du logement", v: 30, u: "ans", src: "Moyenne des composants"},
@@ -2641,7 +2648,7 @@ function rdRegles(perso){
 function rdFoyerVide(){ return {revenus: "", loyerRP: "", autresCredits: "", tmi: "11", caf: ""}; }
 function rdBienVide(statut){
   return {id: uid("rd"), nom: "", statut: statut || "projet", detention: "nom_propre", usage: "meuble", classe: "Non", dpe: "", coproOk: "À vérifier", surface: "", dateAchat: "", bienId: "",
-    prix: "", notaire: "", agence: "", travaux: "", mobilier: "", fraisBanque: "", valeur: "", baseAmort: "",
+    prix: "", neuf: "Non", notaire: "", agence: "", travaux: "", mobilier: "", fraisBanque: "", valeur: "", baseAmort: "",
     crd: "", mensualite: "", emprunt: "", taux: "", duree: "20", assurance: "",
     loyer: "", charges: "", vacance: "", impayes: "", gestion: "",
     nuits: "", prixNuit: "", sejour: "4", menageFacture: "", menageCout: "", plateforme: "3", conciergerie: "20", fraisSaison: "", loyerRepli: "",
@@ -2700,12 +2707,26 @@ function rdCharges(b, rec){
   } else pose("Frais de gestion", rec.loyers * rdPct(nb(b.gestion)));
   return {lignes: t, total: t.reduce(function(s, x){ return s + x.v; }, 0)};
 }
-function rdCout(b){ return nb(b.prix) + nb(b.notaire) + nb(b.agence) + nb(b.travaux) + nb(b.mobilier) + nb(b.fraisBanque); }
+/* Frais de notaire : montant saisi s'il y en a un, sinon calcul automatique (émoluments réglementés par tranches, droits de mutation, formalités) */
+function rdNotaire(b, R){
+  var p = Math.max(0, nb(b.prix)), saisi = String(b.notaire == null ? "" : b.notaire).trim() !== "", o = {saisi: saisi, droits: 0, notaire: 0, formalites: 0, auto: 0};
+  if(p > 0){
+    var t = rdPct(R.dmto), h = 0, bas = 0;
+    o.droits = b.neuf === "Oui" ? p * rdPct(R.dmtoNeuf) : p * (t + rdPct(R.dmtoCommune)) + p * t * 0.0237;
+    [[6500, 3.87], [17000, 1.596], [60000, 1.064], [Infinity, 0.799]].forEach(function(x){ h += Math.max(0, Math.min(p, x[0]) - bas) * x[1] / 100; bas = x[0]; });
+    o.notaire = h * 1.2;
+    o.formalites = R.formalites + Math.max(15, p * rdPct(R.securiteImmo));
+    o.auto = Math.round((o.droits + o.notaire + o.formalites) / 10) * 10;
+  }
+  o.v = saisi ? nb(b.notaire) : o.auto;
+  return o;
+}
+function rdCout(b, R){ return nb(b.prix) + rdNotaire(b, R).v + nb(b.agence) + nb(b.travaux) + nb(b.mobilier) + nb(b.fraisBanque); }
 
 /* ---------- Fiscalité ---------- */
 function rdTauxImpot(R, tmi, ps){ return tmi + ps - rdPct(R.csgDeductible) * tmi; }
 function rdAmortissement(b, R, n){
-  var base = nb(b.baseAmort) || (nb(b.prix) + nb(b.notaire) + nb(b.agence) + nb(b.travaux));
+  var base = nb(b.baseAmort) || (nb(b.prix) + rdNotaire(b, R).v + nb(b.agence) + nb(b.travaux));
   var bati = base * (1 - rdPct(R.terrain)), am = n < R.dureeBati ? bati / R.dureeBati : 0;
   if(n < R.dureeMobilier) am += nb(b.mobilier) / R.dureeMobilier;
   if(R.plf && b.detention !== "is"){
@@ -2775,7 +2796,7 @@ function rdAbattements(ans){
   return {ir: Math.min(100, ir), ps: Math.min(100, ans >= 30 ? 100 : ps)};
 }
 function rdPlusValue(b, prixVente, ans, amortDeduits, R){
-  var achat = nb(b.prix) + nb(b.agence), acq = achat + Math.max(nb(b.notaire), b.dateAchat ? achat * 0.075 : 0) + Math.max(nb(b.travaux), ans > 5 ? achat * 0.15 : 0) - (amortDeduits || 0);
+  var achat = nb(b.prix) + nb(b.agence), acq = achat + Math.max(rdNotaire(b, R).v, b.dateAchat ? achat * 0.075 : 0) + Math.max(nb(b.travaux), ans > 5 ? achat * 0.15 : 0) - (amortDeduits || 0);
   var pv = Math.max(0, prixVente * (1 - rdPct(R.fraisVente)) - acq), ab = rdAbattements(Math.floor(ans));
   var bIr = pv * (1 - ab.ir / 100), bPs = pv * (1 - ab.ps / 100);
   return {brute: pv, impot: bIr * rdPct(R.pvIr) + bPs * rdPct(R.pvPs) + (bIr > 50000 ? bIr * 0.02 : 0)};
@@ -2796,7 +2817,7 @@ function rdAnsDetention(b, plus){
 function rdCalcul(b, ctx){
   var R = ctx.R, r = {b: b};
   r.recettes = rdRecettes(b, ctx.nuits); r.charges = rdCharges(b, r.recettes); r.credit = rdCredit(b);
-  r.cout = rdCout(b); r.valeur = nb(b.valeur) || nb(b.prix) + nb(b.travaux);
+  r.cout = rdCout(b, ctx.R); r.valeur = nb(b.valeur) || nb(b.prix) + nb(b.travaux);
   r.apport = b.statut === "possede" ? null : r.cout - nb(b.emprunt);
   r.annuite = r.credit.annees.length ? (function(a){ return a.interets + a.capital + a.assurance; })(r.credit.annees[0]) : 0;
   r.exploitation = r.recettes.total - r.charges.total;
@@ -2849,11 +2870,11 @@ function rdNuitsEquilibre(b, ctx){
   var a = 0, z = 365; for(var i = 0; i < 30; i++){ var m = (a + z) / 2; if(f(m) < 0) a = m; else z = m; }
   return Math.ceil(z);
 }
-/* Prix d'achat maximum pour que le projet s'autofinance (apport et autres frais inchangés, notaire proportionnel) */
+/* Prix d'achat maximum pour que le projet s'autofinance (apport et autres frais inchangés, notaire recalculé) */
 function rdPrixMax(b, ctx){
   if(b.statut === "possede" || !(nb(b.prix) > 0)) return null;
-  var base = nb(b.prix), tn = nb(b.notaire) / base, app = rdCout(b) - nb(b.emprunt);
-  var f = function(p){ var x = Object.assign({}, b, {prix: p, notaire: p * tn}); x.emprunt = Math.max(0, rdCout(x) - app); return rdCalcul(x, ctx).cf; };
+  var base = nb(b.prix), nt = rdNotaire(b, ctx.R), app = rdCout(b, ctx.R) - nb(b.emprunt);
+  var f = function(p){ var x = Object.assign({}, b, {prix: p, notaire: nt.saisi ? p * nt.v / base : ""}); x.emprunt = Math.max(0, rdCout(x, ctx.R) - app); return rdCalcul(x, ctx).cf; };
   if(f(1) < 0) return 0;
   var a = 1, z = base * 4; if(f(z) >= 0) return z;
   for(var i = 0; i < 40; i++){ var m = (a + z) / 2; if(f(m) >= 0) a = m; else z = m; }
@@ -3135,6 +3156,23 @@ function rdBlocComparer(b, ctx){
     (long ? '<p class="aide" style="margin:10px 0 0">' + (rdSociete(b) ? "" : "Vide et meublé sont comparés au même loyer. Un meublé se loue souvent un peu plus cher.") + (saison ? "" : " Pour ajouter le saisonnier, remplissez la partie « Location saisonnière ».") + '</p>' : "") + '</div>';
 }
 
+/* ---------- Frais de notaire automatiques ---------- */
+function rdNotairePh(b){ var o = rdNotaire(b, rdContexte(RD).R); return o.auto ? nombre(o.auto) : ""; }
+function rdNotaireTexte(b){
+  var o = rdNotaire(b, rdContexte(RD).R);
+  if(!o.auto) return "Saisissez le prix : les frais de notaire se calculent tout seuls.";
+  var det = "droits " + rdEu(o.droits) + ", notaire " + rdEu(o.notaire) + ", formalités " + rdEu(o.formalites);
+  return o.saisi ? "Vous avez saisi <b>" + rdEu(o.v) + "</b>. Le calcul automatique donne <b>" + rdEu(o.auto) + "</b> (" + det + '). <button class="btn petit" data-act="rdNotaireAuto">Utiliser le calcul</button>'
+    : "Frais de notaire calculés : <b>" + rdEu(o.auto) + "</b> (" + det + ").";
+}
+function rdNotaireMaj(b){
+  var z = $("rd-notaire"), i = document.querySelector('[data-k$=".notaire"]'), s = document.querySelector('details[data-rd="achat"] summary .muet');
+  if(z) z.innerHTML = rdNotaireTexte(b);
+  if(i) i.placeholder = rdNotairePh(b);
+  if(s) s.textContent = rdEu(rdCout(b, rdContexte(RD).R));
+}
+ACTIONS.rdNotaireAuto = function(){ var b = rdCourant(); if(!b) return; b.notaire = ""; planifierSauvegarde(); ETAT.rendu(); };
+
 /* ---------- Un logement : saisie ---------- */
 var RD_OUVERTS = {};
 function rdPartie(cle, titre, contenu, resume){
@@ -3149,7 +3187,7 @@ function ecranRdBien(id){
   ETAT.rendu = function(){ var y = window.scrollY; ecranRdBien(id); window.scrollTo(0, y); };
   ETAT.apres = function(k){
     if(/\.(usage|statut|detention)$/.test(k)){ ETAT.rendu(); return; }
-    clearTimeout(ETAT.minut); ETAT.minut = setTimeout(function(){ var z = $("rd-res"); if(z) z.innerHTML = rdResultats(b); }, 200);
+    clearTimeout(ETAT.minut); ETAT.minut = setTimeout(function(){ var z = $("rd-res"); if(z) z.innerHTML = rdResultats(b); rdNotaireMaj(b); }, 200);
   };
   var longue = n("Loyer mensuel hors charges (€)", "loyer") + n("Charges payées par le locataire, par mois (€)", "charges") + n("Mois vides par an", "vacance") + n("Impayés (% des loyers)", "impayes") + n("Frais de gestion (% des loyers)", "gestion") +
     (b.bienId ? '<div class="c12" style="margin-bottom:14px"><button class="btn petit" data-act="rdLoyer">Reprendre le loyer des Paramètres</button></div>' : "");
@@ -3164,9 +3202,10 @@ function ecranRdBien(id){
     rdPartie("bien", "Le logement", champ("Nom", p + "nom", {cls: "c6"}) + champ("Situation", p + "statut", {type: "select", options: [{v: "possede", t: "Je le possède"}, {v: "projet", t: "Je veux l'acheter"}], cls: "c6"}) +
       champ("Détenu par", p + "detention", {type: "select", options: RD_DETENTIONS, cls: "c6"}) + champ("Classe énergie du DPE", p + "dpe", {type: "select", options: ["", "A", "B", "C", "D", "E", "F", "G"], cls: "c3"}) + n("Surface (m²)", "surface", {cls: "c3"}) +
       champ("Point à confirmer (affiché en haut)", p + "note", {type: "textarea", lignes: 2}), esc([b.surface ? b.surface + " m²" : "", b.dpe ? "DPE " + b.dpe : ""].filter(plein).join(" · "))) +
-    rdPartie("achat", "L'achat", n("Prix d'achat (€)", "prix") + n("Frais de notaire (€)", "notaire") + n("Frais d'agence en plus (€)", "agence") + n("Travaux (€)", "travaux") + n("Mobilier (€)", "mobilier") + n("Frais bancaires et garantie (€)", "fraisBanque") +
+    rdPartie("achat", "L'achat", n("Prix d'achat (€)", "prix") + n("Frais de notaire (€), calculés si vide", "notaire", {ph: rdNotairePh(b)}) + n("Frais d'agence en plus (€)", "agence") + n("Travaux (€)", "travaux") + n("Mobilier (€)", "mobilier") + n("Frais bancaires et garantie (€)", "fraisBanque") +
+      '<div class="c12 enc" id="rd-notaire">' + rdNotaireTexte(b) + '</div>' + champ("Logement neuf ?", p + "neuf", {type: "select", options: ouiNon, cls: "c4"}) +
       n("Valeur actuelle estimée (€)", "valeur") + champ("Date d'achat", p + "dateAchat", {type: "date", cls: "c4"}) + n("Valeur à amortir si différente (€)", "baseAmort") +
-      '<p class="aide c12">Valeur à amortir : utile si le logement passe en meublé après des années. C\'est sa valeur à cette date.</p>', rdEu(rdCout(b))) +
+      '<p class="aide c12">Valeur à amortir : utile si le logement passe en meublé après des années. C\'est sa valeur à cette date.</p>', rdEu(rdCout(b, rdContexte(RD).R))) +
     rdPartie("credit", "Le crédit", poss ? n("Capital restant dû (€)", "crd") + n("Mensualité, assurance comprise (€)", "mensualite") + n("dont assurance (€ par mois)", "assurance") + n("Taux (%)", "taux")
       : n("Montant emprunté (€)", "emprunt") + n("Taux hors assurance (%)", "taux") + n("Durée (ans)", "duree") + n("Assurance (€ par mois)", "assurance"), rdEu(rdCredit(b).mens) + " par mois") +
     (tour ? "" : rdPartie("location", "Le loyer", longue, rdEu(nb(b.loyer) + nb(b.charges)) + " par mois")) +
@@ -3205,7 +3244,7 @@ function ecranRdRegles(){
   $("main").innerHTML = rdMenu("regles") + '<h1 class="p-titre">Règles et hypothèses</h1><p class="p-sous">Vérifiées le 10 décembre 2026. Laissez vide pour garder la valeur indiquée, ou saisissez la vôtre si la loi change.</p>' +
     '<div class="bloc"><h2>Budget 2027</h2>' + coche("Tester le plafonnement des amortissements prévu par le projet de budget 2027 (non voté)", "regles.plf") + '<p class="aide" style="margin:6px 0 0">Le Sénat propose d\'en exclure les locations meublées commencées au plus tard le 1er octobre 2026. À vérifier après le vote final.</p></div>' +
     RD_REGLES.map(function(g){ return '<div class="bloc rd-large"><h2>' + g.groupe + '</h2><table class="t rd-t"><thead><tr><th>Règle</th><th class="num">Valeur</th><th style="width:130px">La mienne</th></tr></thead><tbody>' + g.liste.map(function(x){
-      return '<tr><td>' + x.lib + '<br><span class="muet">' + x.src + '</span></td><td class="num">' + nombre(x.v, x.v % 1 ? 1 : 0) + ' ' + x.u + '</td><td><input class="in nb" inputmode="decimal" aria-label="' + esc(x.lib) + '" data-k="regles.' + x.k + '" value="' + esc(RD.regles[x.k] || "") + '"></td></tr>'; }).join("") + '</tbody></table></div>'; }).join("") +
+      return '<tr><td>' + x.lib + '<br><span class="muet">' + x.src + '</span></td><td class="num">' + nombre(x.v, x.v % 1 ? (x.v * 10 % 1 ? 3 : 1) : 0) + ' ' + x.u + '</td><td><input class="in nb" inputmode="decimal" aria-label="' + esc(x.lib) + '" data-k="regles.' + x.k + '" value="' + esc(RD.regles[x.k] || "") + '"></td></tr>'; }).join("") + '</tbody></table></div>'; }).join("") +
     '<div class="enc">Ce calculateur aide à décider. Il ne remplace ni l\'expert-comptable ni l\'accord écrit d\'une banque.</div>';
 }
 
