@@ -9542,7 +9542,7 @@ var AG = {etat: "", fait: 0, total: 0, erreur: null, derniere: null, enCours: fa
 /* ---------- Réglages : heures de début, rendez-vous ---------- */
 function agR(){
   var a = D.agenda || (D.agenda = {actif: false, id: null, rdv: false, heures: {}});
-  a.heures = a.heures || {};
+  a.heures = a.heures || {}; a.couleurs = a.couleurs || {};
   a.heures[""] = Object.assign({m: "08:30", a: "13:00"}, a.heures[""] || {});
   return a;
 }
@@ -9563,9 +9563,20 @@ function heuresDuTexte(s){
   return r;
 }
 
+/* ---------- Couleurs : une par établissement, parmi celles de Google Agenda (numéro Google, nom, teinte) ---------- */
+var COULEURS_AGENDA = [["9", "Bleu", "#3F51B5"], ["10", "Vert", "#0B8043"], ["6", "Orange", "#F4511E"], ["3", "Violet", "#8E24AA"], ["11", "Rouge", "#D50000"], ["7", "Bleu ciel", "#039BE5"],
+  ["5", "Jaune", "#F6BF26"], ["4", "Rose", "#E67C73"], ["2", "Vert clair", "#33B679"], ["1", "Lavande", "#7986CB"], ["8", "Gris", "#616161"]];
+// sans choix : couleur selon le rang de l'établissement dans les codes du planning ; gris pour les rendez-vous (cfa vide)
+function couleurAgenda(cfa){
+  var choix = agR().couleurs[cfa]; if(choix) return choix;
+  if(!cfa) return "8";
+  var i = listeCfa().indexOf(cfa); return COULEURS_AGENDA[(i < 0 ? 0 : i) % (COULEURS_AGENDA.length - 1)][0];
+}
+function teinteAgenda(cfa){ var n = couleurAgenda(cfa); return COULEURS_AGENDA.filter(function(c){ return c[0] === n; })[0][2]; }
+
 /* ---------- Ce qui doit se trouver dans le calendrier ---------- */
-function evenement(id, jour, titre, lieu, debut, fin){
-  return {id: id, summary: titre, location: lieu || "",
+function evenement(id, jour, titre, lieu, debut, fin, cfa){
+  return {id: id, summary: titre, location: lieu || "", colorId: couleurAgenda(cfa || ""),
     start: {dateTime: jour + "T" + heureDe(debut) + ":00", timeZone: FUSEAU}, end: {dateTime: jour + "T" + heureDe(Math.max(fin, debut + 15)) + ":00", timeZone: FUSEAU}};
 }
 function evenementRdv(id, jour, k, c){
@@ -9584,7 +9595,7 @@ function evenementsPlanning(depuis){
         if(!c) return;
         if(c.c){
           var visio = horsDeplacement(c), d = minutesDe(c.d || debutDemi(c.c, k)), duree = heuresCellule(c, jour) || 3.5;
-          r.push(evenement(id, jour, c.c + (visio ? " (visio)" : ""), visio ? "" : adresseLieuKm(cfaDe(c.c)), d, d + duree * 60));
+          r.push(evenement(id, jour, c.c + (visio ? " (visio)" : ""), visio ? "" : adresseLieuKm(cfaDe(c.c)), d, d + duree * 60, cfaDe(c.c)));
           // un rendez-vous noté en plus du cours (« 16h30 : RDV... »)
           if(rdv && /\brdv\b|rendez/i.test(c.n || "") && heuresDuTexte(c.n).length) r.push(evenementRdv(id + "r", jour, k, c));
         } else if(rdv && plein(c.n)) r.push(evenementRdv(id, jour, k, c));
@@ -9594,7 +9605,7 @@ function evenementsPlanning(depuis){
   return r;
 }
 function memeEvenement(g, e){
-  return (g.summary || "") === e.summary && (g.location || "") === e.location &&
+  return (g.summary || "") === e.summary && (g.location || "") === e.location && (g.colorId || "") === e.colorId &&
     String((g.start || {}).dateTime || "").slice(0, 16) === e.start.dateTime.slice(0, 16) && String((g.end || {}).dateTime || "").slice(0, 16) === e.end.dateTime.slice(0, 16);
 }
 
@@ -9620,13 +9631,13 @@ async function listerAgenda(cal, depuis){
   var r = [], page = "";
   do{
     var j = await apiAgenda("/" + encodeURIComponent(cal) + "/events?maxResults=2500&singleEvents=true&timeZone=" + encodeURIComponent(FUSEAU) +
-      "&timeMin=" + encodeURIComponent(depuis + "T00:00:00+02:00") + "&fields=nextPageToken,items(id,summary,location,start,end)" + (page ? "&pageToken=" + encodeURIComponent(page) : ""));
+      "&timeMin=" + encodeURIComponent(depuis + "T00:00:00+02:00") + "&fields=nextPageToken,items(id,summary,location,colorId,start,end)" + (page ? "&pageToken=" + encodeURIComponent(page) : ""));
     r = r.concat(j.items || []); page = j.nextPageToken || "";
   }while(page);
   return r.filter(function(e){ return /^bfc\d{8}[ma]r?$/.test(e.id); });
 }
 async function ecrireEvenement(cal, e, existe){
-  var base = "/" + encodeURIComponent(cal) + "/events", maj = {summary: e.summary, location: e.location, start: Object.assign({date: null}, e.start), end: Object.assign({date: null}, e.end), status: "confirmed"};
+  var base = "/" + encodeURIComponent(cal) + "/events", maj = {summary: e.summary, location: e.location, colorId: e.colorId, start: Object.assign({date: null}, e.start), end: Object.assign({date: null}, e.end), status: "confirmed"};
   if(existe) return apiAgenda(base + "/" + e.id, "PATCH", maj);
   try{ return await apiAgenda(base, "POST", e); }
   catch(x){ if(x.statut !== 409) throw x; return apiAgenda(base + "/" + e.id, "PATCH", maj); }     // déjà créé, puis supprimé dans Google
@@ -9700,7 +9711,8 @@ CHANGE["agenda-heure"] = function(el){
   if(cfa && !o.m && !o.a) delete h[cfa];
   sauver(); if(!cfa) rendre();
 };
-CHANGE["agenda-rdv"] = function(el){ agR().rdv = el.checked; sauver(); };
+CHANGE["agenda-rdv"] = function(el){ agR().rdv = el.checked; sauver(); rendre(); };
+CHANGE["agenda-couleur"] = function(el){ agR().couleurs[el.getAttribute("data-cfa")] = el.value; sauver(); rendre(); };
 
 /* ---------- Écran : Paramètres > Google Agenda ---------- */
 function etatAgendaHTML(){
@@ -9724,15 +9736,21 @@ PARAM.agenda = function(){
     var v = (a.heures[cfa] || {})[k] || "";
     return '<td><input class="in" type="time" style="min-width:104px" data-ch="agenda-heure" data-quand="change" data-cfa="' + esc(cfa) + '" data-k="' + k + '" value="' + esc(v) + '" aria-label="' + esc((cfa || "Partout") + (k === "m" ? ", matin" : ", après-midi")) + '"></td>';
   }
+  function couleur(cfa, nom){
+    return '<tr><td><span style="display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin-right:9px;background:' + teinteAgenda(cfa) + '"></span><b>' + esc(nom) + '</b></td><td><select class="in" data-ch="agenda-couleur" data-cfa="' + esc(cfa) + '" aria-label="Couleur : ' + esc(nom) + '">' +
+      COULEURS_AGENDA.map(function(c){ return '<option value="' + c[0] + '"' + (c[0] === couleurAgenda(cfa) ? " selected" : "") + '>' + c[1] + '</option>'; }).join("") + '</select></td></tr>';
+  }
   return '<div class="grille2"><div class="bloc"><h2>Ton planning dans Google Agenda</h2>' +
     '<p style="font-size:14.5px;margin-bottom:14px">Tes séances sont recopiées dans un calendrier à part, « ' + NOM_AGENDA + ' », dans ton compte Google BF Conseil. Chaque changement du planning y arrive en quelques secondes, quand tu es connecté à Google.</p>' +
     '<div id="agenda-etat">' + etatAgendaHTML() + '</div>' +
     '<label class="case" style="margin-top:16px;align-items:flex-start"><input type="checkbox" data-ch="agenda-rdv"' + (a.rdv ? " checked" : "") + '> <span>Envoyer aussi mes rendez-vous notés dans le planning<br><span class="aide">Les cases sans établissement, et les notes avec « rdv » et une heure. Le texte de la note devient le titre.</span></span></label>' +
     '<p class="aide" style="margin-top:14px">Envoyés : le code de la classe, l’horaire et l’adresse. Jamais les montants ni les autres notes. Fais tes changements ici, pas dans Google Agenda : le CRM les remplacerait.</p>' +
     (a.actif ? '<button class="lien danger" style="margin-top:12px" data-act="agenda-arreter">Arrêter la mise à jour</button>' : '') + '</div>' +
+    '<div><div class="bloc"><h2>Couleurs</h2><p class="aide" style="margin:-4px 0 12px">La couleur de chaque établissement dans Google Agenda.</p><table class="t edit"><tbody>' +
+    cfasDeLAnnee(an).map(function(o){ return couleur(o.cfa, o.cfa); }).join("") + (a.rdv ? couleur("", "Mes rendez-vous") : "") + '</tbody></table></div>' +
     '<div class="bloc"><h2>Heures de début</h2><p class="aide" style="margin:-4px 0 12px">L’heure de fin suit la durée de la demi-journée. Laisse vide un établissement qui a les mêmes heures que la première ligne. Pour une seule séance : planning, petit bouton à droite de la case.</p>' +
     '<div class="tab-wrap"><table class="t edit"><thead><tr><th></th><th>Matin</th><th>Après-midi</th></tr></thead><tbody><tr><td><b>Partout</b></td>' + champ("", "m") + champ("", "a") + '</tr>' +
-    cfasDeLAnnee(an).map(function(o){ return '<tr><td>' + chipCode(o.cfa) + '</td>' + champ(o.cfa, "m") + champ(o.cfa, "a") + '</tr>'; }).join("") + '</tbody></table></div></div></div>';
+    cfasDeLAnnee(an).map(function(o){ return '<tr><td>' + chipCode(o.cfa) + '</td>' + champ(o.cfa, "m") + champ(o.cfa, "a") + '</tr>'; }).join("") + '</tbody></table></div></div></div></div>';
 };
 if(DATA.enLigne) ONGLETS_P.splice(ONGLETS_P.length - 1, 0, ["agenda", "Google Agenda"]);
 
